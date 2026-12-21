@@ -1,0 +1,392 @@
+import type { Lang, TransportMode } from '../data/types';
+
+export interface Translations {
+  appName: string;
+  tagline: string;
+  privacyBadge: string;
+  dropzoneTitle: string;
+  dropzoneSub: string;
+  chooseFile: string;
+  tryDemo: string;
+  changeFile: string;
+  parsingFile: string;
+  parseError: string;
+  pointsUnit: string;
+  kmUnit: string;
+  longTripsUnit: string;
+  daysUnit: string;
+  // Dates
+  videoDates: string;
+  allData: string;
+  customDates: string;
+  startDate: string;
+  endDate: string;
+  yearRecap: string;
+  tripHighlights: string;
+  topMonth: string;
+  oneDay: string;
+  aboutPrefix: string;
+  // Styles
+  filmStyles: string;
+  styleHint: string;
+  styleVoyager: string;
+  styleVoyagerDesc: string;
+  styleClassic: string;
+  styleClassicDesc: string;
+  styleGold: string;
+  styleGoldDesc: string;
+  styleMidnight: string;
+  styleMidnightDesc: string;
+  styleBloom: string;
+  styleBloomDesc: string;
+  // Fine-tune
+  fineTune: string;
+  trailColorLabel: string;
+  trailByMode: string;
+  trailByTheme: string;
+  markerLabel: string;
+  markerPlaneCar: string;
+  markerPlaneCarTrain: string;
+  markerTransport: string;
+  markerDot: string;
+  cameraLabel: string;
+  cameraSteady: string;
+  cameraOverview: string;
+  cameraDynamic: string;
+  tripFilterLabel: string;
+  allMovement: string;
+  longTripsOnly: string;
+  showPlaceNames: string;
+  // Title & Ratio
+  titleLabel: string;
+  titlePlaceholder: string;
+  addHandle: string;
+  handlePlaceholder: string;
+  aspectRatio: string;
+  duration: string;
+  autoDuration: string;
+  durationNote: (pickSec: number, totalSec: number) => string;
+  // Music & Quality
+  musicLabel: string;
+  musicOptional: string;
+  noFileChosen: string;
+  chooseAudio: string;
+  removeAudio: string;
+  exportQuality: string;
+  // Privacy
+  hideMostVisited: string;
+  hiddenRadius: string;
+  privacyExplain: string;
+  hideDates: string;
+  // Map privacy note
+  mapPrivacyNote: string;
+  // Actions & Preview
+  preview: string;
+  pause: string;
+  replay: string;
+  createVideo: string;
+  cancelExport: string;
+  exportingVideo: string;
+  encodingAudio: string;
+  finalizingVideo: string;
+  exportComplete: string;
+  downloadAgain: string;
+  previewPlaceholderTitle: string;
+  previewPlaceholderSub: string;
+  // Ending card
+  endingSubtitle: string;
+  endingDistance: string;
+  endingAroundEarth: (pct: number) => string;
+  endingDaysTraveling: string;
+  endingOfDays: (spanDays: number) => string;
+  endingPlaces: string;
+  endingCountries: string;
+  endingMoreCountries: (n: number) => string;
+  endingLongestHop: string;
+  endingFarthestFromStart: string;
+  endingBiggestDay: string;
+  endingTrips: string;
+  endingDays: string;
+  // Transport modes
+  modes: Record<TransportMode, string>;
+  // Footer
+  footerCredit: string;
+  // Empty state
+  noDataInRange: string;
+}
+
+const en: Translations = {
+  appName: 'Timeline Visualizer',
+  tagline: 'Travel video from Google Timeline',
+  privacyBadge: '100% On-Device · Never uploaded',
+  dropzoneTitle: 'Drop your Google Timeline JSON here',
+  dropzoneSub: 'Supports Timeline.json (Android/iOS export) and legacy Records.json',
+  chooseFile: 'Choose Timeline.json',
+  tryDemo: 'Try demo trip',
+  changeFile: 'Change',
+  parsingFile: 'Reading timeline data…',
+  parseError: 'Could not read this JSON file. Please export Timeline.json from Google Maps on your phone.',
+  pointsUnit: 'points',
+  kmUnit: 'km',
+  longTripsUnit: 'long trips',
+  daysUnit: 'days',
+  videoDates: 'Video dates',
+  allData: 'All data',
+  customDates: 'Custom dates',
+  startDate: 'Start',
+  endDate: 'End',
+  yearRecap: 'recap',
+  tripHighlights: 'Trip highlights',
+  topMonth: 'Top month',
+  oneDay: 'One day',
+  aboutPrefix: 'about',
+  filmStyles: 'Film styles',
+  styleHint: 'Colorized maps unlocked for free. Mode-colored trails & vehicle pins stay with you.',
+  styleVoyager: 'Voyager',
+  styleVoyagerDesc: 'Vibrant color map',
+  styleClassic: 'Classic',
+  styleClassicDesc: 'Crisp atlas tones',
+  styleGold: 'Year in Review',
+  styleGoldDesc: 'Warm amber & gold',
+  styleMidnight: 'Midnight',
+  styleMidnightDesc: 'Deep indigo & neon',
+  styleBloom: 'Bloom',
+  styleBloomDesc: 'Soft pastel rose',
+  fineTune: 'Fine-tune style',
+  trailColorLabel: 'Trail colors',
+  trailByMode: 'Color by transport mode',
+  trailByTheme: 'Theme accent color',
+  markerLabel: 'Character pin',
+  markerPlaneCar: 'Plane & Car',
+  markerPlaneCarTrain: 'Plane, Car & Train',
+  markerTransport: 'All vehicles',
+  markerDot: 'Minimal pin',
+  cameraLabel: 'Camera motion',
+  cameraSteady: 'Steady follow',
+  cameraOverview: 'Fixed overview',
+  cameraDynamic: 'Closer follow',
+  tripFilterLabel: 'Movement filter',
+  allMovement: 'All trips & commutes',
+  longTripsOnly: 'Long trips only (>15 km)',
+  showPlaceNames: 'Show offline city & country overlay',
+  titleLabel: 'Title',
+  titlePlaceholder: 'My 2026 Journey',
+  addHandle: '+ Add @handle',
+  handlePlaceholder: '@yourhandle',
+  aspectRatio: 'Aspect ratio',
+  duration: 'Duration',
+  autoDuration: 'Auto',
+  durationNote: (pickSec, totalSec) =>
+    `Final video ≈ ${totalSec.toFixed(1)} s (${pickSec} s + 2.0 s summary poster)`,
+  musicLabel: 'Background music',
+  musicOptional: 'Optional',
+  noFileChosen: 'No file chosen',
+  chooseAudio: 'Choose audio',
+  removeAudio: 'Remove',
+  exportQuality: 'Export quality',
+  hideMostVisited: 'Hide the area around my most-visited places',
+  hiddenRadius: 'Hidden radius',
+  privacyExplain:
+    'Your two most-visited places (usually home and work) are hidden: nearby points are pushed to the edge of a slightly shifted circle so the exact spot cannot be traced. Processed on your device only.',
+  hideDates: 'Hide dates',
+  mapPrivacyNote:
+    'Map tiles load from free OpenFreeMap (OpenStreetMap) servers — no API key required. Your Timeline file never leaves this device.',
+  preview: 'Preview',
+  pause: 'Pause',
+  replay: 'Replay',
+  createVideo: 'Create video',
+  cancelExport: 'Cancel',
+  exportingVideo: 'Rendering video frames…',
+  encodingAudio: 'Mixing optional audio track…',
+  finalizingVideo: 'Finalizing video file…',
+  exportComplete: 'Video ready! Download started.',
+  downloadAgain: 'Download video',
+  previewPlaceholderTitle: 'Upload Timeline.json to preview',
+  previewPlaceholderSub:
+    'Generate a colorized 9:16 travel video with plane, car, train & walking animations right in your browser.',
+  endingSubtitle: 'Journey Summary',
+  endingDistance: 'DISTANCE',
+  endingAroundEarth: (pct) => `≈ ${pct}% around the Earth`,
+  endingDaysTraveling: 'DAYS TRAVELING',
+  endingOfDays: (span) => `of ${span} days`,
+  endingPlaces: 'PLACES (APPROX.)',
+  endingCountries: 'COUNTRIES (APPROX.)',
+  endingMoreCountries: (n) => `+${n} more`,
+  endingLongestHop: 'LONGEST HOP',
+  endingFarthestFromStart: 'FARTHEST FROM START',
+  endingBiggestDay: 'Biggest day',
+  endingTrips: 'Trips Tracked',
+  endingDays: 'Active Days',
+  modes: {
+    flying: 'Flight',
+    car: 'Car',
+    motorcycle: 'Motorcycle',
+    bus: 'Bus',
+    train: 'Train',
+    subway: 'Subway',
+    ferry: 'Ferry',
+    cycling: 'Cycling',
+    walking: 'Walking',
+    unknown: 'Travel',
+  },
+  footerCredit: 'Map data © OpenStreetMap contributors · OpenFreeMap · 100% client-side',
+  noDataInRange: 'No movement points found in the selected date range.',
+};
+
+const th: Translations = {
+  appName: 'Timeline Visualizer',
+  tagline: 'สร้างวิดีโอการเดินทางจาก Google Timeline',
+  privacyBadge: 'ประมวลผลบนเครื่อง 100% · ไม่ส่งไฟล์ออกนอกเครื่อง',
+  dropzoneTitle: 'ลากไฟล์ Google Timeline (.json) มาวางที่นี่',
+  dropzoneSub: 'รองรับ Timeline.json (จากมือถือ Android/iOS) และ Records.json รุ่นเก่า',
+  chooseFile: 'เลือกไฟล์ Timeline.json',
+  tryDemo: 'ลองใช้ข้อมูลตัวอย่าง',
+  changeFile: 'เปลี่ยนไฟล์',
+  parsingFile: 'กำลังอ่านข้อมูลไทม์ไลน์…',
+  parseError: 'ไม่สามารถอ่านไฟล์ JSON นี้ได้ กรุณาใช้ไฟล์ Timeline.json ที่ส่งออกจาก Google Maps',
+  pointsUnit: 'จุด',
+  kmUnit: 'กม.',
+  longTripsUnit: 'ทริปทางไกล',
+  daysUnit: 'วัน',
+  videoDates: 'ช่วงวันที่ของวิดีโอ',
+  allData: 'ข้อมูลทั้งหมด',
+  customDates: 'กำหนดเอง',
+  startDate: 'เริ่มต้น',
+  endDate: 'สิ้นสุด',
+  yearRecap: 'สรุปทั้งปี',
+  tripHighlights: 'ทริปไฮไลต์',
+  topMonth: 'เดือนที่เดินทางมากสุด',
+  oneDay: 'วันเดียวไกลสุด',
+  aboutPrefix: 'ประมาณ',
+  filmStyles: 'สไตล์แผนที่และสีวิดีโอ',
+  styleHint: 'แผนที่สีสันสดใสครบทุกสไตล์ พร้อมไอคอนยานพาหนะและเส้นทางแยกสีฟรีทั้งหมด',
+  styleVoyager: 'Voyager',
+  styleVoyagerDesc: 'แผนที่สีสันสดใส',
+  styleClassic: 'Classic',
+  styleClassicDesc: 'โทนแผนที่คลาสสิก',
+  styleGold: 'Year in Review',
+  styleGoldDesc: 'โทนทองอบอุ่น',
+  styleMidnight: 'Midnight',
+  styleMidnightDesc: 'โทนกลางคืนนีออน',
+  styleBloom: 'Bloom',
+  styleBloomDesc: 'โทนพาสเทลอ่อนหวาน',
+  fineTune: 'ปรับแต่งรายละเอียด',
+  trailColorLabel: 'สีของเส้นทาง',
+  trailByMode: 'แยกสีตามประเภทยานพาหนะ',
+  trailByTheme: 'ใช้สีหลักของสไตล์',
+  markerLabel: 'ไอคอนตัวละคร / หมุด',
+  markerPlaneCar: 'เครื่องบิน + รถยนต์',
+  markerPlaneCarTrain: 'เครื่องบิน + รถยนต์ + รถไฟ',
+  markerTransport: 'ยานพาหนะทุกประเภท',
+  markerDot: 'หมุดเรืองแสงมินิมอล',
+  cameraLabel: 'มุมกล้อง',
+  cameraSteady: 'ติดตามแบบนุ่มนวล',
+  cameraOverview: 'มุมกว้างนิ่ง (ไม่เวียนหัว)',
+  cameraDynamic: 'ติดตามระยะใกล้',
+  tripFilterLabel: 'กรองการเดินทาง',
+  allMovement: 'แสดงทุกการเดินทาง',
+  longTripsOnly: 'เฉพาะทริปทางไกล (>15 กม.)',
+  showPlaceNames: 'แสดงชื่อเมืองและประเทศ (ออฟไลน์บนเครื่อง)',
+  titleLabel: 'ชื่อเรื่องวิดีโอ',
+  titlePlaceholder: 'การเดินทางปี 2026 ของฉัน',
+  addHandle: '+ เพิ่ม @ชื่อบัญชี',
+  handlePlaceholder: '@yourhandle',
+  aspectRatio: 'สัดส่วนวิดีโอ',
+  duration: 'ความยาววิดีโอ',
+  autoDuration: 'อัตโนมัติ',
+  durationNote: (pickSec, totalSec) =>
+    `ความยาวสุทธิ ≈ ${totalSec.toFixed(1)} วินาที (${pickSec} วิ + โปสเตอร์สรุปท้าย 2.0 วิ)`,
+  musicLabel: 'เพลงประกอบ',
+  musicOptional: 'ไม่บังคับ',
+  noFileChosen: 'ยังไม่ได้เลือกไฟล์',
+  chooseAudio: 'เลือกไฟล์เพลง',
+  removeAudio: 'ลบเพลง',
+  exportQuality: 'คุณภาพไฟล์ส่งออก',
+  hideMostVisited: 'ซ่อนบริเวณสถานที่ที่ไปบ่อยที่สุด (บ้าน/ที่ทำงาน)',
+  hiddenRadius: 'รัศมีที่ซ่อน',
+  privacyExplain:
+    'ระบบจะตรวจจับสถานที่ที่ไปบ่อยที่สุด 2 แห่งบนเครื่องของคุณ และขยับจุดใกล้เคียงออกไปยังขอบวงกลมที่เยื้องศูนย์เล็กน้อย เพื่อไม่ให้ย้อนรอยตำแหน่งจริงได้',
+  hideDates: 'ซ่อนวันที่ในวิดีโอ',
+  mapPrivacyNote:
+    'แผนที่โหลดจากเซิร์ฟเวอร์ OpenFreeMap (OpenStreetMap) ฟรีโดยไม่ต้องใช้ API key ไฟล์ไทม์ไลน์ของคุณไม่เคยถูกอัปโหลดออกจากเครื่อง',
+  preview: 'ดูตัวอย่าง',
+  pause: 'หยุดชั่วคราว',
+  replay: 'เล่นซ้ำ',
+  createVideo: 'สร้างวิดีโอ',
+  cancelExport: 'ยกเลิก',
+  exportingVideo: 'กำลังเรนเดอร์เฟรมวิดีโอ…',
+  encodingAudio: 'กำลังรวมเสียงเพลงประกอบ…',
+  finalizingVideo: 'กำลังบันทึกไฟล์วิดีโอ…',
+  exportComplete: 'สร้างวิดีโอเสร็จแล้ว! กำลังดาวน์โหลด',
+  downloadAgain: 'ดาวน์โหลดอีกครั้ง',
+  previewPlaceholderTitle: 'อัปโหลดไฟล์ Timeline.json เพื่อเริ่มต้น',
+  previewPlaceholderSub:
+    'สร้างวิดีโอการเดินทางแนวตั้ง 9:16 พร้อมแผนที่สีสันสดใสและไอคอนเครื่องบิน รถยนต์ รถไฟ ได้ทันทีในเบราว์เซอร์',
+  endingSubtitle: 'สรุปการเดินทาง',
+  endingDistance: 'ระยะทางรวม',
+  endingAroundEarth: (pct) => `≈ ${pct}% รอบโลก`,
+  endingDaysTraveling: 'วันที่เดินทาง',
+  endingOfDays: (span) => `จากทั้งหมด ${span} วัน`,
+  endingPlaces: 'สถานที่ (ประมาณ)',
+  endingCountries: 'ประเทศ (ประมาณ)',
+  endingMoreCountries: (n) => `+อีก ${n}`,
+  endingLongestHop: 'ช่วงเดินทางไกลสุด',
+  endingFarthestFromStart: 'ไกลจากจุดเริ่มต้นสุด',
+  endingBiggestDay: 'วันที่ไกลสุด',
+  endingTrips: 'จำนวนทริป',
+  endingDays: 'จำนวนวันที่เดินทาง',
+  modes: {
+    flying: 'เครื่องบิน',
+    car: 'รถยนต์',
+    motorcycle: 'มอเตอร์ไซค์',
+    bus: 'รถบัส',
+    train: 'รถไฟ',
+    subway: 'รถไฟฟ้า',
+    ferry: 'เรือข้ามฟาก',
+    cycling: 'จักรยาน',
+    walking: 'เดินเท้า',
+    unknown: 'เดินทาง',
+  },
+  footerCredit: 'ข้อมูลแผนที่ © OpenStreetMap contributors · OpenFreeMap · ประมวลผลบนเครื่อง 100%',
+  noDataInRange: 'ไม่พบข้อมูลการเดินทางในช่วงวันที่ที่เลือก',
+};
+
+export const TRANSLATIONS: Record<Lang, Translations> = { en, th };
+
+export function formatShortDate(ms: number, lang: Lang): string {
+  const locale = lang === 'th' ? 'th-TH' : 'en-US';
+  return new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(new Date(ms));
+}
+
+export function formatMonthDay(ms: number, lang: Lang): string {
+  const locale = lang === 'th' ? 'th-TH' : 'en-US';
+  return new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(ms));
+}
+
+export function formatMonthYear(year: number, monthIndex: number, lang: Lang): string {
+  const locale = lang === 'th' ? 'th-TH' : 'en-US';
+  return new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(year, monthIndex, 1));
+}
+
+export function formatNumber(n: number, lang: Lang): string {
+  const locale = lang === 'th' ? 'th-TH' : 'en-US';
+  return new Intl.NumberFormat(locale).format(Math.round(n));
+}
+
+export function toDateInputValue(ms: number): string {
+  const d = new Date(ms);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
