@@ -155,3 +155,8 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# OS & Personal Timeline Data
+.DS_Store
+Timeline.json
+*.local
