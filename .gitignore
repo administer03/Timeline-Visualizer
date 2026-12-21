@@ -159,4 +159,5 @@ vite.config.ts.timestamp-*
 # OS & Personal Timeline Data
 .DS_Store
 Timeline.json
+log.txt
 *.local

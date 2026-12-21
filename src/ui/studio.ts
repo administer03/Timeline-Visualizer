@@ -6,6 +6,7 @@ import {
   filterTrips,
 } from '../data/presets';
 import { applyPrivacyToTrips } from '../data/privacy';
+import { recordUsageEvent } from '../data/usageLog';
 import type {
   AspectRatio,
   CameraMode,
@@ -142,6 +143,7 @@ export class TimelineStudio {
     this.mountShell();
     this.renderControls();
     this.updatePreviewStageMeta();
+    void recordUsageEvent('access');
   }
 
   private mountShell(): void {
@@ -696,6 +698,8 @@ export class TimelineStudio {
       document.body.appendChild(a);
       a.click();
       a.remove();
+
+      void recordUsageEvent('video');
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError')) {
         console.error('Export failed:', err);
