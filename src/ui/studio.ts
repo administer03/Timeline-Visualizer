@@ -87,7 +87,7 @@ export class TimelineStudio {
     style: 'voyager',
     trailColorMode: 'by-mode',
     markerStyle: 'plane-car',
-    cameraMode: 'steady',
+    cameraMode: 'region',
     longTripsOnly: false,
     title: 'My 2026 Journey',
     handle: '',
@@ -104,6 +104,7 @@ export class TimelineStudio {
 
   private showHandleInput = false;
   private fineTuneOpen = false;
+  private showExportGuide = false;
   private parseErrorMsg = '';
   private isParsing = false;
 
@@ -160,6 +161,7 @@ export class TimelineStudio {
               </div>
             </div>
             <div class="topbar-right">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-open-guide"></button>
               <span class="privacy-pill" id="privacy-pill"></span>
               <div class="lang-switch" role="group" aria-label="Language">
                 <button type="button" class="lang-btn active" data-lang="en">English</button>
@@ -196,6 +198,7 @@ export class TimelineStudio {
         </main>
 
         <footer class="footer" id="footer-text"></footer>
+        <div class="modal-backdrop hidden" id="export-guide-modal" role="dialog" aria-modal="true"></div>
       </div>
     `;
 
@@ -263,7 +266,72 @@ export class TimelineStudio {
       void this.handleExportVideo();
     });
 
+    // Export guide modal trigger & Escape key close
+    this.root.querySelector('#btn-open-guide')?.addEventListener('click', () => {
+      this.setExportGuideOpen(true);
+    });
+    this.root.querySelector('#export-guide-modal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) this.setExportGuideOpen(false);
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.showExportGuide) {
+        this.setExportGuideOpen(false);
+      }
+    });
+
     this.renderTopAndFooter();
+  }
+
+  private setExportGuideOpen(open: boolean): void {
+    this.showExportGuide = open;
+    this.renderExportGuideModal();
+  }
+
+  private renderExportGuideModal(): void {
+    const modal = this.root.querySelector<HTMLElement>('#export-guide-modal');
+    if (!modal) return;
+    if (!this.showExportGuide) {
+      modal.classList.add('hidden');
+      modal.innerHTML = '';
+      return;
+    }
+
+    const tr = TRANSLATIONS[this.lang];
+    modal.classList.remove('hidden');
+    modal.innerHTML = `
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 class="modal-title">${escapeHtml(tr.exportGuideTitle)}</h2>
+          <button type="button" class="modal-close" id="btn-close-guide" aria-label="${escapeHtml(tr.closeLabel)}">×</button>
+        </div>
+        <p class="helper-text" style="font-size:13px;">${escapeHtml(tr.exportGuideIntro)}</p>
+
+        <div class="guide-section">
+          <h3>🤖 ${escapeHtml(tr.exportGuideAndroidTitle)}</h3>
+          <ol class="guide-steps">
+            ${tr.exportGuideAndroidSteps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}
+          </ol>
+        </div>
+
+        <div class="guide-section">
+          <h3>🍎 ${escapeHtml(tr.exportGuideIosTitle)}</h3>
+          <ol class="guide-steps">
+            ${tr.exportGuideIosSteps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}
+          </ol>
+        </div>
+
+        <div class="guide-section">
+          <h3>📦 ${escapeHtml(tr.exportGuideLegacyTitle)}</h3>
+          <p class="helper-text" style="font-size:12.5px;">${escapeHtml(tr.exportGuideLegacyNote)}</p>
+        </div>
+
+        <div class="guide-tip">🔒 ${escapeHtml(tr.exportGuideTip)}</div>
+      </div>
+    `;
+
+    modal.querySelector('#btn-close-guide')?.addEventListener('click', () => {
+      this.setExportGuideOpen(false);
+    });
   }
 
   private renderTopAndFooter(): void {
@@ -271,12 +339,15 @@ export class TimelineStudio {
     const titleEl = this.root.querySelector('#brand-title');
     const subEl = this.root.querySelector('#brand-sub');
     const pillEl = this.root.querySelector('#privacy-pill');
+    const guideBtnEl = this.root.querySelector('#btn-open-guide');
     const footerEl = this.root.querySelector('#footer-text');
 
     if (titleEl) titleEl.textContent = tr.appName;
     if (subEl) subEl.textContent = tr.tagline;
     if (pillEl) pillEl.textContent = `🔒 ${tr.privacyBadge}`;
+    if (guideBtnEl) guideBtnEl.textContent = `📖 ${tr.exportGuideBtn}`;
     if (footerEl) footerEl.textContent = tr.footerCredit;
+    if (this.showExportGuide) this.renderExportGuideModal();
 
     this.root.querySelectorAll<HTMLButtonElement>('.lang-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.lang === this.lang);
@@ -705,6 +776,9 @@ export class TimelineStudio {
               <button type="button" class="btn btn-primary" id="btn-choose-file">${escapeHtml(tr.chooseFile)}</button>
               <button type="button" class="btn btn-secondary" id="btn-try-demo">${escapeHtml(tr.tryDemo)}</button>
             </div>
+            <div style="margin-top:10px;">
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-dropzone-guide">📖 ${escapeHtml(tr.exportGuideLink)}</button>
+            </div>
             <input type="file" id="json-file-input" accept=".json,application/json" class="hidden" />
           </div>
           ${this.parseErrorMsg ? `<div class="error-banner" style="margin-top:12px;">${escapeHtml(this.parseErrorMsg)}</div>` : ''}
@@ -883,12 +957,13 @@ export class TimelineStudio {
 
         <div class="field" style="margin-top:12px;">
           <span class="field-label">${escapeHtml(tr.cameraLabel)}</span>
-          <div class="segmented">
+          <div class="pin-grid">
             ${(
               [
-                { id: 'steady', label: tr.cameraSteady },
-                { id: 'overview', label: tr.cameraOverview },
-                { id: 'dynamic', label: tr.cameraDynamic },
+                { id: 'region', label: `🎯 ${tr.cameraRegion}` },
+                { id: 'overview', label: `🗺️ ${tr.cameraOverview}` },
+                { id: 'steady', label: `🎥 ${tr.cameraSteady}` },
+                { id: 'dynamic', label: `🔍 ${tr.cameraDynamic}` },
               ] as Array<{ id: CameraMode; label: string }>
             )
               .map(
@@ -1078,6 +1153,11 @@ export class TimelineStudio {
     col.querySelector('#btn-try-demo')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.loadTimelineData(createDemoTimeline());
+    });
+
+    col.querySelector('#btn-dropzone-guide')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setExportGuideOpen(true);
     });
 
     const dropzone = col.querySelector<HTMLElement>('#dropzone');

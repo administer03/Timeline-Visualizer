@@ -767,21 +767,32 @@ export function finalizeTimeline(
 }
 
 export function parseGoogleTimelineJson(jsonText: string, fileName: string): ParsedTimeline {
-  const parsed = JSON.parse(jsonText) as Record<string, unknown>;
+  const parsed = JSON.parse(jsonText) as unknown;
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('Invalid JSON structure');
   }
 
-  if (Array.isArray(parsed.semanticSegments)) {
-    const result = parseSemanticV2(parsed, fileName);
+  // iOS Google Maps exports `location-history.json` as a top-level array of semantic segments
+  if (Array.isArray(parsed)) {
+    const result = parseSemanticV2({ semanticSegments: parsed }, fileName);
+    if (result.trips.length === 0) {
+      throw new Error('No movement segments found in timeline array');
+    }
+    return result;
+  }
+
+  const obj = parsed as Record<string, unknown>;
+
+  if (Array.isArray(obj.semanticSegments)) {
+    const result = parseSemanticV2(obj, fileName);
     if (result.trips.length === 0) {
       throw new Error('No movement segments found in semanticSegments');
     }
     return result;
   }
 
-  if (Array.isArray(parsed.locations)) {
-    const result = parseLegacyRecords(parsed, fileName);
+  if (Array.isArray(obj.locations)) {
+    const result = parseLegacyRecords(obj, fileName);
     if (result.trips.length === 0) {
       throw new Error('No movement points found in locations');
     }

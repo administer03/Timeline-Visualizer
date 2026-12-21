@@ -50,6 +50,7 @@ export interface Translations {
   markerTransport: string;
   markerDot: string;
   cameraLabel: string;
+  cameraRegion: string;
   cameraSteady: string;
   cameraOverview: string;
   cameraDynamic: string;
@@ -113,6 +114,19 @@ export interface Translations {
   footerCredit: string;
   // Empty state
   noDataInRange: string;
+  // Export Guide Modal
+  exportGuideBtn: string;
+  exportGuideLink: string;
+  exportGuideTitle: string;
+  exportGuideIntro: string;
+  exportGuideAndroidTitle: string;
+  exportGuideAndroidSteps: string[];
+  exportGuideIosTitle: string;
+  exportGuideIosSteps: string[];
+  exportGuideLegacyTitle: string;
+  exportGuideLegacyNote: string;
+  exportGuideTip: string;
+  closeLabel: string;
 }
 
 const en: Translations = {
@@ -162,6 +176,7 @@ const en: Translations = {
   markerTransport: 'All vehicles',
   markerDot: 'Minimal pin',
   cameraLabel: 'Camera motion',
+  cameraRegion: 'Region focus (fixed)',
   cameraSteady: 'Steady follow',
   cameraOverview: 'Fixed overview',
   cameraDynamic: 'Closer follow',
@@ -231,6 +246,31 @@ const en: Translations = {
   },
   footerCredit: 'Map data © OpenStreetMap contributors · OpenFreeMap · 100% client-side',
   noDataInRange: 'No movement points found in the selected date range.',
+  exportGuideBtn: 'Export guide',
+  exportGuideLink: 'How do I get Timeline.json?',
+  exportGuideTitle: 'How to Export Timeline.json from Google Maps',
+  exportGuideIntro:
+    'Google stores Timeline data directly on your phone for privacy. Export the JSON file on your device, then transfer it to your computer (AirDrop, USB, Google Drive, or email).',
+  exportGuideAndroidTitle: 'Android (Timeline.json)',
+  exportGuideAndroidSteps: [
+    'Open your phone\'s Settings app.',
+    'Go to Location → Location services → Timeline (or Google Location History).',
+    'Tap Export Timeline data.',
+    'Tap Continue, pick a folder (e.g. Downloads), and tap Save to create Timeline.json.',
+  ],
+  exportGuideIosTitle: 'iPhone / iPad (location-history.json)',
+  exportGuideIosSteps: [
+    'Open the Google Maps app and tap your Profile picture in the top-right corner.',
+    'Tap Settings → Location & Privacy (or Personal content).',
+    'Scroll down and tap Export Timeline data.',
+    'Tap Save to Files to export location-history.json (also supported here).',
+  ],
+  exportGuideLegacyTitle: 'Older Google Takeout (Records.json)',
+  exportGuideLegacyNote:
+    'If you previously exported Location History via Google Takeout, you can upload Records.json directly as well.',
+  exportGuideTip:
+    'Your file is processed 100% inside your browser and is never uploaded to any server.',
+  closeLabel: 'Close',
 };
 
 const th: Translations = {
@@ -280,8 +320,9 @@ const th: Translations = {
   markerTransport: 'ยานพาหนะทุกประเภท',
   markerDot: 'หมุดเรืองแสงมินิมอล',
   cameraLabel: 'มุมกล้อง',
+  cameraRegion: 'โฟกัสทีละภูมิภาค (นิ่งชัด)',
   cameraSteady: 'ติดตามแบบนุ่มนวล',
-  cameraOverview: 'มุมกว้างนิ่ง (ไม่เวียนหัว)',
+  cameraOverview: 'มุมกว้างนิ่ง (ทั้งทริป)',
   cameraDynamic: 'ติดตามระยะใกล้',
   tripFilterLabel: 'กรองการเดินทาง',
   allMovement: 'แสดงทุกการเดินทาง',
@@ -349,6 +390,31 @@ const th: Translations = {
   },
   footerCredit: 'ข้อมูลแผนที่ © OpenStreetMap contributors · OpenFreeMap · ประมวลผลบนเครื่อง 100%',
   noDataInRange: 'ไม่พบข้อมูลการเดินทางในช่วงวันที่ที่เลือก',
+  exportGuideBtn: 'วิธีส่งออกไฟล์',
+  exportGuideLink: 'วิธีดาวน์โหลดไฟล์ Timeline.json',
+  exportGuideTitle: 'วิธีส่งออกไฟล์ Timeline.json จาก Google Maps',
+  exportGuideIntro:
+    'ปัจจุบัน Google เก็บข้อมูลไทม์ไลน์ไว้ในมือถือของคุณโดยตรงเพื่อความเป็นส่วนตัว ให้ส่งออกไฟล์ JSON จากมือถือแล้วโอนมาที่คอมพิวเตอร์ (ผ่าน AirDrop, สาย USB, Google Drive หรืออีเมล)',
+  exportGuideAndroidTitle: 'Android (ไฟล์ Timeline.json)',
+  exportGuideAndroidSteps: [
+    'เปิดแอป การตั้งค่า (Settings) บนมือถือ',
+    'ไปที่ ตำแหน่ง (Location) → บริการตำแหน่ง (Location services) → ไทม์ไลน์ (Timeline)',
+    'แตะ ส่งออกข้อมูลไทม์ไลน์ (Export Timeline data)',
+    'แตะ ดำเนินการต่อ เลือกโฟลเดอร์ (เช่น Downloads) แล้วกด บันทึก เพื่อสร้างไฟล์ Timeline.json',
+  ],
+  exportGuideIosTitle: 'iPhone / iPad (ไฟล์ location-history.json)',
+  exportGuideIosSteps: [
+    'เปิดแอป Google Maps แล้วแตะรูปโปรไฟล์มุมขวาบน',
+    'ไปที่ การตั้งค่า (Settings) → ตำแหน่งและความเป็นส่วนตัว (Location & Privacy หรือ Personal content)',
+    'เลื่อนลงแล้วแตะ ส่งออกข้อมูลไทม์ไลน์ (Export Timeline data)',
+    'เลือก บันทึกไปยังแอปไฟล์ (Save to Files) จะได้ไฟล์ location-history.json (ใช้งานได้ทันทีเช่นกัน)',
+  ],
+  exportGuideLegacyTitle: 'ไฟล์รุ่นเก่าจาก Google Takeout (Records.json)',
+  exportGuideLegacyNote:
+    'หากคุณมีไฟล์ Records.json ที่เคยส่งออกจาก Google Takeout ไว้ก่อนหน้านี้ สามารถอัปโหลดใช้งานได้เช่นกัน',
+  exportGuideTip:
+    'ไฟล์ของคุณจะถูกประมวลผลในเบราว์เซอร์บนเครื่อง 100% ไม่มีการส่งไฟล์ออกไปยังเซิร์ฟเวอร์ใดๆ',
+  closeLabel: 'ปิด',
 };
 
 export const TRANSLATIONS: Record<Lang, Translations> = { en, th };
