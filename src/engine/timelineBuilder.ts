@@ -44,9 +44,18 @@ export interface CameraKeyframe {
   zoom: number;
 }
 
+export interface RegionScene {
+  startAnimSec: number;
+  endAnimSec: number;
+  center: LatLng;
+  zoom: number;
+  isFlight: boolean;
+}
+
 export interface AnimationTrack {
   segments: AnimatedSegment[];
   cameraTrack: CameraKeyframe[];
+  regionScenes: RegionScene[];
   cameraMode: CameraMode;
   motionDurationSec: number;
   endingDurationSec: number;
@@ -140,7 +149,7 @@ function bridgeDisconnectedTrips(trips: TimelineTrip[]): TimelineTrip[] {
 export function buildAnimationTrack(
   rawTrips: TimelineTrip[],
   motionDurationSec: number,
-  cameraMode: CameraMode = 'steady',
+  cameraMode: CameraMode = 'region',
   viewportCssMinPx = 360,
   summaryStats?: FilteredStats,
 ): AnimationTrack {
@@ -149,6 +158,7 @@ export function buildAnimationTrack(
     return {
       segments: [],
       cameraTrack: [],
+      regionScenes: [],
       cameraMode,
       motionDurationSec,
       endingDurationSec: ENDING_CARD_SEC,
@@ -410,6 +420,12 @@ export function buildAnimationTrack(
     zoom: clamp(smoothedZooms[idx], 1.8, cameraMode === 'dynamic' ? 10.2 : 8.4),
   }));
 
+  // 4. Build stationary Region-of-Interest scenes for 'region' mode:
+  //    Each region (city/province cluster) or flight leg gets a rock-solid fixed camera
+  //    framed tightly around its bounding box so there is zero continuous panning nausea,
+  //    with a single calm glide transition only when entering a new region.
+  const regionScenes = buildRegionScenes(segments, viewportCssMinPx);
+
   const modeBreakdown = Array.from(modeMap.entries())
     .map(([mode, v]) => ({ mode, km: v.km, count: v.count }))
     .sort((a, b) => b.km - a.km);
@@ -417,6 +433,7 @@ export function buildAnimationTrack(
   return {
     segments,
     cameraTrack,
+    regionScenes,
     cameraMode,
     motionDurationSec,
     endingDurationSec: ENDING_CARD_SEC,
@@ -554,11 +571,25 @@ export function sampleFrameState(track: AnimationTrack, sec: number): FrameState
 
   let camZoom = lerp(cam[i0].zoom, cam[i1].zoom, t);
 
-  // Camera center:
+  // Camera center & zoom:
+  // - 'region': rock-solid fixed camera per Region of Interest (smooth 0.55s glide only between regions)
   // - 'overview': stays completely still on the full journey overview
-  // - 'steady' / 'dynamic': locked directly on the character pin so the pin is ALWAYS dead-center!
-  let camLat = track.cameraMode === 'overview' ? track.overviewCenter.lat : pos.lat;
-  let camLng = track.cameraMode === 'overview' ? track.overviewCenter.lng : pos.lng;
+  // - 'steady' / 'dynamic': locked directly on the character pin so the pin is ALWAYS dead-center
+  let camLat: number;
+  let camLng: number;
+
+  if (track.cameraMode === 'region' && track.regionScenes.length > 0) {
+    const regionCam = sampleRegionCamera(track.regionScenes, motionSec);
+    camLat = regionCam.lat;
+    camLng = regionCam.lng;
+    camZoom = regionCam.zoom;
+  } else if (track.cameraMode === 'overview') {
+    camLat = track.overviewCenter.lat;
+    camLng = track.overviewCenter.lng;
+  } else {
+    camLat = pos.lat;
+    camLng = pos.lng;
+  }
 
   if (isEnding) {
     const ease = 1 - Math.pow(1 - Math.min(1, endingProgress * 2.2), 3);
@@ -582,5 +613,149 @@ export function sampleFrameState(track: AnimationTrack, sec: number): FrameState
     activeSegmentProgress: pos.segProgress,
     cameraCenter: { lat: camLat, lng: camLng },
     cameraZoom: camZoom,
+  };
+}
+
+function buildRegionScenes(
+  segments: AnimatedSegment[],
+  viewportCssMinPx: number,
+): RegionScene[] {
+  if (segments.length === 0) return [];
+
+  interface SceneBuilder {
+    startAnimSec: number;
+    endAnimSec: number;
+    minLat: number;
+    maxLat: number;
+    minLng: number;
+    maxLng: number;
+    isFlight: boolean;
+  }
+
+  const scenes: RegionScene[] = [];
+  let current: SceneBuilder | null = null;
+
+  const flushCurrent = () => {
+    if (!current) return;
+    const spanKm = haversineKm(
+      { lat: current.minLat, lng: current.minLng },
+      { lat: current.maxLat, lng: current.maxLng },
+    );
+    const center: LatLng = {
+      lat: (current.minLat + current.maxLat) / 2,
+      lng: (current.minLng + current.maxLng) / 2,
+    };
+    const zoom = current.isFlight
+      ? clamp(zoomForSpanKm(Math.max(spanKm * 1.4, 420), viewportCssMinPx), 2.3, 6.4)
+      : clamp(zoomForSpanKm(Math.max(spanKm * 1.45, 22), viewportCssMinPx), 5.6, 9.8);
+
+    scenes.push({
+      startAnimSec: current.startAnimSec,
+      endAnimSec: current.endAnimSec,
+      center,
+      zoom,
+      isFlight: current.isFlight,
+    });
+    current = null;
+  };
+
+  for (const seg of segments) {
+    let sMinLat = Infinity;
+    let sMaxLat = -Infinity;
+    let sMinLng = Infinity;
+    let sMaxLng = -Infinity;
+    for (const p of seg.points) {
+      if (p.lat < sMinLat) sMinLat = p.lat;
+      if (p.lat > sMaxLat) sMaxLat = p.lat;
+      if (p.lng < sMinLng) sMinLng = p.lng;
+      if (p.lng > sMaxLng) sMaxLng = p.lng;
+    }
+    const segSpanKm = haversineKm({ lat: sMinLat, lng: sMinLng }, { lat: sMaxLat, lng: sMaxLng });
+
+    // Flights & very long inter-city legs get their own stationary wide arc scene
+    if (seg.isFlight || segSpanKm > 340) {
+      flushCurrent();
+      current = {
+        startAnimSec: seg.startAnimSec,
+        endAnimSec: seg.endAnimSec,
+        minLat: sMinLat,
+        maxLat: sMaxLat,
+        minLng: sMinLng,
+        maxLng: sMaxLng,
+        isFlight: true,
+      };
+      flushCurrent();
+      continue;
+    }
+
+    if (current && !current.isFlight) {
+      const mMinLat = Math.min(current.minLat, sMinLat);
+      const mMaxLat = Math.max(current.maxLat, sMaxLat);
+      const mMinLng = Math.min(current.minLng, sMinLng);
+      const mMaxLng = Math.max(current.maxLng, sMaxLng);
+      const mergedSpanKm = haversineKm({ lat: mMinLat, lng: mMinLng }, { lat: mMaxLat, lng: mMaxLng });
+
+      // Keep consecutive trips in the same stationary Region of Interest up to ~260 km span
+      if (mergedSpanKm <= 260) {
+        current.endAnimSec = seg.endAnimSec;
+        current.minLat = mMinLat;
+        current.maxLat = mMaxLat;
+        current.minLng = mMinLng;
+        current.maxLng = mMaxLng;
+        continue;
+      }
+      flushCurrent();
+    }
+
+    current = {
+      startAnimSec: seg.startAnimSec,
+      endAnimSec: seg.endAnimSec,
+      minLat: sMinLat,
+      maxLat: sMaxLat,
+      minLng: sMinLng,
+      maxLng: sMaxLng,
+      isFlight: false,
+    };
+  }
+  flushCurrent();
+
+  return scenes;
+}
+
+function sampleRegionCamera(
+  scenes: RegionScene[],
+  sec: number,
+): { lat: number; lng: number; zoom: number } {
+  let idx = 0;
+  for (let i = 0; i < scenes.length; i++) {
+    if (sec >= scenes[i].startAnimSec) {
+      idx = i;
+    } else {
+      break;
+    }
+  }
+
+  const curr = scenes[idx];
+  if (idx === 0) {
+    return { lat: curr.center.lat, lng: curr.center.lng, zoom: curr.zoom };
+  }
+
+  const prev = scenes[idx - 1];
+  const sceneDur = Math.max(0.05, curr.endAnimSec - curr.startAnimSec);
+  const transitionSec = Math.min(0.55, sceneDur * 0.28);
+  const elapsed = sec - curr.startAnimSec;
+
+  if (elapsed >= transitionSec || transitionSec <= 1e-4) {
+    // 100% locked stationary camera inside the region!
+    return { lat: curr.center.lat, lng: curr.center.lng, zoom: curr.zoom };
+  }
+
+  // Smooth ease-in-out glide once when transitioning to the new region
+  const t = clamp(elapsed / transitionSec, 0, 1);
+  const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  return {
+    lat: lerp(prev.center.lat, curr.center.lat, ease),
+    lng: lerp(prev.center.lng, curr.center.lng, ease),
+    zoom: lerp(prev.zoom, curr.zoom, ease),
   };
 }

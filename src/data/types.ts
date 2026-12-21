@@ -95,7 +95,7 @@ export type MarkerStyle = 'plane-car' | 'plane-car-train' | 'transport' | 'dot';
 
 export type TrailColorMode = 'by-mode' | 'theme-accent';
 
-export type CameraMode = 'steady' | 'overview' | 'dynamic';
+export type CameraMode = 'region' | 'overview' | 'steady' | 'dynamic';
 
 export type ExportResolution = '720p' | '1080p';
 
