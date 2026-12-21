@@ -1,0 +1,140 @@
+export type Lang = 'en' | 'th';
+
+export type TransportMode =
+  | 'flying'
+  | 'car'
+  | 'motorcycle'
+  | 'bus'
+  | 'train'
+  | 'subway'
+  | 'ferry'
+  | 'cycling'
+  | 'walking'
+  | 'unknown';
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+export interface TrackPoint {
+  lat: number;
+  lng: number;
+  time: number; // Unix timestamp in ms
+  mode: TransportMode;
+}
+
+export interface TimelineTrip {
+  id: string;
+  startTime: number;
+  endTime: number;
+  mode: TransportMode;
+  distanceKm: number;
+  points: TrackPoint[];
+  isLongTrip: boolean;
+}
+
+export interface VisitRecord {
+  lat: number;
+  lng: number;
+  startTime: number;
+  endTime: number;
+  placeId?: string;
+}
+
+export interface VisitCluster {
+  lat: number;
+  lng: number;
+  count: number;
+  totalDurationMs: number;
+}
+
+export interface ParsedTimeline {
+  fileName: string;
+  sourceFormat: 'semantic-v2' | 'legacy-records' | 'demo';
+  trips: TimelineTrip[];
+  allPoints: TrackPoint[];
+  visits: VisitRecord[];
+  visitClusters: VisitCluster[];
+  minTime: number;
+  maxTime: number;
+  years: number[];
+  totalPoints: number;
+  totalDistanceKm: number;
+  modeCounts: Record<TransportMode, number>;
+}
+
+export type DatePresetKind =
+  | 'year'
+  | 'all'
+  | 'custom'
+  | 'recap'
+  | 'trip-highlight'
+  | 'top-month'
+  | 'one-day';
+
+export interface DatePreset {
+  id: string;
+  kind: DatePresetKind;
+  titleKey?: string;
+  titleText?: string;
+  subtitle: string;
+  startTime: number;
+  endTime: number;
+  distanceKm: number;
+  pointCount: number;
+  longTripCount: number;
+  year?: number;
+}
+
+export type FilmStyleId = 'voyager' | 'classic' | 'gold' | 'midnight' | 'bloom';
+
+export type AspectRatio = '9:16' | '1:1' | '16:9';
+
+export type MarkerStyle = 'plane-car' | 'plane-car-train' | 'transport' | 'dot';
+
+export type TrailColorMode = 'by-mode' | 'theme-accent';
+
+export type CameraMode = 'steady' | 'overview' | 'dynamic';
+
+export type ExportResolution = '720p' | '1080p';
+
+export type ExportFps = 24 | 30;
+
+export type DurationChoice = 'auto' | 15 | 30 | 45 | 60;
+
+export interface VideoSettings {
+  style: FilmStyleId;
+  trailColorMode: TrailColorMode;
+  markerStyle: MarkerStyle;
+  cameraMode: CameraMode;
+  longTripsOnly: boolean;
+  title: string;
+  handle: string;
+  aspectRatio: AspectRatio;
+  durationChoice: DurationChoice;
+  resolution: ExportResolution;
+  fps: ExportFps;
+  hideHomeWork: boolean;
+  hiddenRadiusKm: number;
+  hideDates: boolean;
+  showPlaceNames: boolean;
+  musicFile: File | null;
+}
+
+export interface FilteredStats {
+  pointCount: number;
+  distanceKm: number;
+  longTripCount: number;
+  dayCount: number;
+  spanDays: number;
+  placesCount: number;
+  countries: string[];
+  longestHopKm: number;
+  longestHopTime: number;
+  farthestFromStartKm: number;
+  biggestDayKm: number;
+  biggestDayTime: number;
+  autoDurationSec: number;
+  modeBreakdown: Array<{ mode: TransportMode; km: number; count: number }>;
+}
