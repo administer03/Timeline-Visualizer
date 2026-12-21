@@ -1,5 +1,11 @@
 # Timeline Visualizer
 
+**English** | [ภาษาไทย](README-th.md)
+
+<p align="center">
+  <img src="docs/preview.png" alt="Timeline Visualizer 9:16 journey summary preview" width="340" />
+</p>
+
 A lightweight, 100% client-side web app that turns your **Google Timeline JSON** export into a colorized **9:16** (or 1:1 / 16:9) travel video with animated **Plane, Car, Train, and multi-mode** character pins, offline city/country overlays, and a boarding-pass summary poster at the end.
 
 ## Features
