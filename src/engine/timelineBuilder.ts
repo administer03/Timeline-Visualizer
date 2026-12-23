@@ -12,12 +12,15 @@ import type {
   CameraMode,
   FilteredStats,
   LatLng,
+  MajorStop,
+  MapMode,
   TimelineTrip,
   TransportMode,
 } from '../data/types';
 
 export interface AnimatedSegment {
   tripId: string;
+  tripGroupIndex: number;
   mode: TransportMode;
   isFlight: boolean;
   startAnimSec: number;
@@ -57,15 +60,18 @@ export interface AnimationTrack {
   cameraTrack: CameraKeyframe[];
   regionScenes: RegionScene[];
   cameraMode: CameraMode;
+  mapMode: MapMode;
   motionDurationSec: number;
   endingDurationSec: number;
   totalDurationSec: number;
   totalDistanceKm: number;
   tripCount: number;
+  flightCount: number;
   dayCount: number;
   spanDays: number;
   placesCount: number;
   countries: string[];
+  majorStops: MajorStop[];
   longestHopKm: number;
   longestHopTime: number;
   farthestFromStartKm: number;
@@ -97,6 +103,7 @@ export interface FrameState {
   activeSegmentProgress: number;
   cameraCenter: LatLng;
   cameraZoom: number;
+  cameraPitch: number;
 }
 
 const ENDING_CARD_SEC = 2.0;
@@ -152,6 +159,8 @@ export function buildAnimationTrack(
   cameraMode: CameraMode = 'region',
   viewportCssMinPx = 360,
   summaryStats?: FilteredStats,
+  mapMode: MapMode = '2d',
+  knownHomeAnchor?: LatLng | null,
 ): AnimationTrack {
   if (rawTrips.length === 0) {
     const fallbackPt = { lat: 13.7563, lng: 100.5018 };
@@ -160,15 +169,18 @@ export function buildAnimationTrack(
       cameraTrack: [],
       regionScenes: [],
       cameraMode,
+      mapMode,
       motionDurationSec,
       endingDurationSec: ENDING_CARD_SEC,
       totalDurationSec: motionDurationSec + ENDING_CARD_SEC,
       totalDistanceKm: 0,
       tripCount: 0,
+      flightCount: 0,
       dayCount: 0,
       spanDays: 1,
       placesCount: 0,
       countries: [],
+      majorStops: [],
       longestHopKm: 0,
       longestHopTime: Date.now(),
       farthestFromStartKm: 0,
@@ -180,8 +192,8 @@ export function buildAnimationTrack(
       endPoint: fallbackPt,
       miniRoutePoints: [],
       overviewCenter: fallbackPt,
-      overviewZoom: 4.5,
-      endingZoom: 4.0,
+      overviewZoom: mapMode === '3d' ? 1.5 : 4.5,
+      endingZoom: mapMode === '3d' ? 1.15 : 4.0,
       modeBreakdown: [],
     };
   }
@@ -213,8 +225,74 @@ export function buildAnimationTrack(
   const days = new Set<string>();
   const modeMap = new Map<TransportMode, { km: number; count: number }>();
 
+  // Determine true home base:
+  // 1) Prefer the top visit cluster by total dwell time across the whole timeline (never fooled by
+  //    busy subway days on vacation!).
+  // 2) Fallback: rank ~30 km grid cells by DISTINCT CALENDAR DAYS spent there (not segment count!).
+  let homeAnchor: LatLng;
+  if (knownHomeAnchor) {
+    homeAnchor = knownHomeAnchor;
+  } else {
+    const homeGrid = new Map<string, { latSum: number; lngSum: number; count: number; days: Set<string> }>();
+    for (const t of trips) {
+      const p = t.points[0];
+      const d = new Date(t.startTime);
+      const dk = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const key = `${Math.round(p.lat * 3)},${Math.round(p.lng * 3)}`;
+      const cell = homeGrid.get(key) ?? { latSum: 0, lngSum: 0, count: 0, days: new Set<string>() };
+      cell.latSum += p.lat;
+      cell.lngSum += p.lng;
+      cell.count += 1;
+      cell.days.add(dk);
+      homeGrid.set(key, cell);
+    }
+    const topHomeCell = Array.from(homeGrid.values()).sort(
+      (a, b) => b.days.size - a.days.size || b.count - a.count,
+    )[0];
+    homeAnchor = topHomeCell
+      ? { lat: topHomeCell.latSum / topHomeCell.count, lng: topHomeCell.lngSum / topHomeCell.count }
+      : trips[0].points[0];
+  }
+
+  // Cohesive away-trip grouping:
+  // - Local trips starting & ending inside home (<= 75 km of homeAnchor) -> group 0.
+  // - Once you depart home (e.g. CNX -> KIX), EVERY leg (outbound flight + all trains, subways,
+  //   buses, cars, walks away from home + return flight KIX -> CNX) stays on the EXACT SAME color
+  //   until you arrive back home (<= 75 km).
+  // - The next time you leave home (e.g. a second CNX -> KIX trip), it starts the next color group!
+  const HOME_RADIUS_KM = 75;
+  let nextAwayGroup = 1;
+  let activeAwayGroup: number | null = null;
+
   for (let i = 0; i < trips.length; i++) {
     const trip = trips[i];
+    const segStartPt = trip.points[0];
+    const segEndPt = trip.points[trip.points.length - 1];
+    const startAtHome = haversineKm(segStartPt, homeAnchor) <= HOME_RADIUS_KM;
+    const endAtHome = haversineKm(segEndPt, homeAnchor) <= HOME_RADIUS_KM;
+
+    let currentTripGroup: number;
+    if (startAtHome && endAtHome) {
+      // Purely local movement inside the home region -> home group 0
+      activeAwayGroup = null;
+      currentTripGroup = 0;
+    } else if (activeAwayGroup === null) {
+      // Starting a brand-new away trip!
+      activeAwayGroup = nextAwayGroup++;
+      currentTripGroup = activeAwayGroup;
+      if (endAtHome) {
+        // Returning home on this leg finishes the away trip
+        activeAwayGroup = null;
+      }
+    } else {
+      // Continuing the SAME away trip (train, bus, subway, car, connecting flight, or return flight)
+      currentTripGroup = activeAwayGroup;
+      if (endAtHome) {
+        // Arrived back home — this leg completes the current trip so the next departure gets a new color!
+        activeAwayGroup = null;
+      }
+    }
+
     const segDur = (weights[i] / totalWeight) * motionDurationSec;
     const isFlight = trip.mode === 'flying';
 
@@ -295,6 +373,7 @@ export function buildAnimationTrack(
 
     segments.push({
       tripId: trip.id,
+      tripGroupIndex: currentTripGroup,
       mode: trip.mode,
       isFlight,
       startAnimSec: cursorSec,
@@ -329,15 +408,26 @@ export function buildAnimationTrack(
   };
   const overviewZoom = clamp(
     zoomForSpanKm(Math.max(overviewSpanKm * 1.35, 60), viewportCssMinPx),
-    1.8,
-    9.2,
+    mapMode === '3d' ? 1.05 : 1.8,
+    mapMode === '3d' ? 6.5 : 9.2,
   );
-  // Slightly wider framing for the ending poster's upper map window
-  const endingZoom = clamp(
-    zoomForSpanKm(Math.max(overviewSpanKm * 1.65, 80), viewportCssMinPx),
-    1.6,
-    8.6,
-  );
+  // For 3D ending poster, frame the full glowing Earth sphere in space (just like Travel Wrapped);
+  // for 2D, comfortably frame the full journey with clean margin above the 4-column stat strip.
+  const endingZoom =
+    mapMode === '3d'
+      ? clamp(
+          Math.min(
+            1.45,
+            zoomForSpanKm(Math.max(overviewSpanKm * 1.9, 6500), viewportCssMinPx),
+          ),
+          0.75,
+          1.55,
+        )
+      : clamp(
+          zoomForSpanKm(Math.max(overviewSpanKm * 1.45, 70), viewportCssMinPx),
+          1.7,
+          8.8,
+        );
 
   // Build normalized miniature route silhouette (max 80 sampled points) for the ending card footer
   const allMiniPts: LatLng[] = [];
@@ -424,26 +514,31 @@ export function buildAnimationTrack(
   //    Each region (city/province cluster) or flight leg gets a rock-solid fixed camera
   //    framed tightly around its bounding box so there is zero continuous panning nausea,
   //    with a single calm glide transition only when entering a new region.
-  const regionScenes = buildRegionScenes(segments, viewportCssMinPx);
+  const regionScenes = buildRegionScenes(segments, viewportCssMinPx, mapMode);
 
   const modeBreakdown = Array.from(modeMap.entries())
     .map(([mode, v]) => ({ mode, km: v.km, count: v.count }))
     .sort((a, b) => b.km - a.km);
+
+  const computedFlightCount = segments.filter((s) => s.isFlight).length;
 
   return {
     segments,
     cameraTrack,
     regionScenes,
     cameraMode,
+    mapMode,
     motionDurationSec,
     endingDurationSec: ENDING_CARD_SEC,
     totalDurationSec: motionDurationSec + ENDING_CARD_SEC,
     totalDistanceKm: summaryStats ? Math.max(cumKm, summaryStats.distanceKm) : cumKm,
     tripCount: rawTrips.length,
+    flightCount: summaryStats?.flightCount ?? computedFlightCount,
     dayCount: summaryStats?.dayCount ?? days.size,
     spanDays: summaryStats?.spanDays ?? Math.max(1, Math.round((lastSeg.endRealTime - firstSeg.startRealTime) / 86_400_000) + 1),
     placesCount: summaryStats?.placesCount ?? Math.max(1, rawTrips.length),
     countries: summaryStats?.countries ?? [],
+    majorStops: summaryStats?.majorStops ?? [],
     longestHopKm: summaryStats?.longestHopKm ?? Math.max(...segments.map((s) => s.distanceKm), 0),
     longestHopTime: summaryStats?.longestHopTime ?? firstSeg.startRealTime,
     farthestFromStartKm: summaryStats?.farthestFromStartKm ?? 0,
@@ -555,6 +650,7 @@ export function sampleFrameState(track: AnimationTrack, sec: number): FrameState
       activeSegmentProgress: 0,
       cameraCenter: track.overviewCenter,
       cameraZoom: track.overviewZoom,
+      cameraPitch: 0,
     };
   }
 
@@ -591,11 +687,20 @@ export function sampleFrameState(track: AnimationTrack, sec: number): FrameState
     camLng = pos.lng;
   }
 
+  // 3D mode tilts the globe horizon cinematically during travel (32°-44° when closer, gentler when zoomed out)
+  // and eases flat to 0° for the full round Earth summary at the end.
+  let camPitch = 0;
+  if (track.mapMode === '3d') {
+    const zoomRatio = clamp((camZoom - 1.5) / 5.5, 0, 1);
+    camPitch = lerp(18, 42, zoomRatio);
+  }
+
   if (isEnding) {
     const ease = 1 - Math.pow(1 - Math.min(1, endingProgress * 2.2), 3);
     camLat = lerp(camLat, track.overviewCenter.lat, ease);
     camLng = lerp(camLng, track.overviewCenter.lng, ease);
     camZoom = lerp(camZoom, track.endingZoom, ease);
+    camPitch = lerp(camPitch, 0, ease);
   }
 
   return {
@@ -613,12 +718,14 @@ export function sampleFrameState(track: AnimationTrack, sec: number): FrameState
     activeSegmentProgress: pos.segProgress,
     cameraCenter: { lat: camLat, lng: camLng },
     cameraZoom: camZoom,
+    cameraPitch: camPitch,
   };
 }
 
 function buildRegionScenes(
   segments: AnimatedSegment[],
   viewportCssMinPx: number,
+  mapMode: MapMode = '2d',
 ): RegionScene[] {
   if (segments.length === 0) return [];
 
@@ -646,8 +753,16 @@ function buildRegionScenes(
       lng: (current.minLng + current.maxLng) / 2,
     };
     const zoom = current.isFlight
-      ? clamp(zoomForSpanKm(Math.max(spanKm * 1.4, 420), viewportCssMinPx), 2.3, 6.4)
-      : clamp(zoomForSpanKm(Math.max(spanKm * 1.45, 22), viewportCssMinPx), 5.6, 9.8);
+      ? clamp(
+          zoomForSpanKm(Math.max(spanKm * 1.4, 420), viewportCssMinPx),
+          mapMode === '3d' ? 1.5 : 2.3,
+          mapMode === '3d' ? 4.8 : 6.4,
+        )
+      : clamp(
+          zoomForSpanKm(Math.max(spanKm * 1.45, 22), viewportCssMinPx),
+          mapMode === '3d' ? 4.4 : 5.6,
+          mapMode === '3d' ? 7.6 : 9.8,
+        );
 
     scenes.push({
       startAnimSec: current.startAnimSec,

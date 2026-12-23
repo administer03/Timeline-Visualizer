@@ -27,6 +27,9 @@ export interface Translations {
   oneDay: string;
   aboutPrefix: string;
   // Styles
+  mapModeLabel: string;
+  mapMode2d: string;
+  mapMode3d: string;
   filmStyles: string;
   styleHint: string;
   styleVoyager: string;
@@ -42,8 +45,13 @@ export interface Translations {
   // Fine-tune
   fineTune: string;
   trailColorLabel: string;
+  trailByTrip: string;
   trailByMode: string;
   trailByTheme: string;
+  lineStyleLabel: string;
+  lineStyleLight: string;
+  lineStyleNormal: string;
+  shuffleColors: string;
   markerLabel: string;
   markerPlaneCar: string;
   markerPlaneCarTrain: string;
@@ -95,6 +103,11 @@ export interface Translations {
   previewPlaceholderTitle: string;
   previewPlaceholderSub: string;
   // Ending card
+  wrappedPlaces: string;
+  wrappedFlights: string;
+  wrappedTrips: string;
+  wrappedCountries: string;
+  wrappedKm: string;
   endingSubtitle: string;
   endingDistance: string;
   endingAroundEarth: (pct: number) => string;
@@ -154,6 +167,9 @@ const en: Translations = {
   topMonth: 'Top month',
   oneDay: 'One day',
   aboutPrefix: 'about',
+  mapModeLabel: 'Map view',
+  mapMode2d: '2D Color Map',
+  mapMode3d: '3D Earth Globe',
   filmStyles: 'Film styles',
   styleHint: 'Colorized maps unlocked for free. Mode-colored trails & vehicle pins stay with you.',
   styleVoyager: 'Voyager',
@@ -168,8 +184,13 @@ const en: Translations = {
   styleBloomDesc: 'Soft pastel rose',
   fineTune: 'Fine-tune style',
   trailColorLabel: 'Trail colors',
-  trailByMode: 'Color by transport mode',
+  trailByTrip: 'Same color per trip',
+  trailByMode: 'Color by vehicle mode',
   trailByTheme: 'Theme accent color',
+  lineStyleLabel: 'Line style',
+  lineStyleLight: 'Light line',
+  lineStyleNormal: 'Normal line',
+  shuffleColors: 'Shuffle colors',
   markerLabel: 'Character pin',
   markerPlaneCar: 'Plane & Car',
   markerPlaneCarTrain: 'Plane, Car & Train',
@@ -219,6 +240,11 @@ const en: Translations = {
   previewPlaceholderTitle: 'Upload Timeline.json to preview',
   previewPlaceholderSub:
     'Generate a colorized 9:16 travel video with plane, car, train & walking animations right in your browser.',
+  wrappedPlaces: 'Places',
+  wrappedFlights: 'Flights',
+  wrappedTrips: 'Trips',
+  wrappedCountries: 'Countries',
+  wrappedKm: 'KM',
   endingSubtitle: 'Journey Summary',
   endingDistance: 'DISTANCE',
   endingAroundEarth: (pct) => `≈ ${pct}% around the Earth`,
@@ -298,6 +324,9 @@ const th: Translations = {
   topMonth: 'เดือนที่เดินทางมากสุด',
   oneDay: 'วันเดียวไกลสุด',
   aboutPrefix: 'ประมาณ',
+  mapModeLabel: 'รูปแบบแผนที่',
+  mapMode2d: 'แผนที่ 2 มิติ',
+  mapMode3d: 'ลูกโลก 3 มิติ',
   filmStyles: 'สไตล์แผนที่และสีวิดีโอ',
   styleHint: 'แผนที่สีสันสดใสครบทุกสไตล์ พร้อมไอคอนยานพาหนะและเส้นทางแยกสีฟรีทั้งหมด',
   styleVoyager: 'Voyager',
@@ -312,8 +341,13 @@ const th: Translations = {
   styleBloomDesc: 'โทนพาสเทลอ่อนหวาน',
   fineTune: 'ปรับแต่งรายละเอียด',
   trailColorLabel: 'สีของเส้นทาง',
+  trailByTrip: 'สีเดียวกันทั้งทริป',
   trailByMode: 'แยกสีตามประเภทยานพาหนะ',
   trailByTheme: 'ใช้สีหลักของสไตล์',
+  lineStyleLabel: 'รูปแบบเส้นทาง',
+  lineStyleLight: 'เส้นเรืองแสง',
+  lineStyleNormal: 'เส้นปกติ',
+  shuffleColors: 'สุ่มสีใหม่',
   markerLabel: 'ไอคอนตัวละคร / หมุด',
   markerPlaneCar: 'เครื่องบิน + รถยนต์',
   markerPlaneCarTrain: 'เครื่องบิน + รถยนต์ + รถไฟ',
@@ -363,6 +397,11 @@ const th: Translations = {
   previewPlaceholderTitle: 'อัปโหลดไฟล์ Timeline.json เพื่อเริ่มต้น',
   previewPlaceholderSub:
     'สร้างวิดีโอการเดินทางแนวตั้ง 9:16 พร้อมแผนที่สีสันสดใสและไอคอนเครื่องบิน รถยนต์ รถไฟ ได้ทันทีในเบราว์เซอร์',
+  wrappedPlaces: 'สถานที่',
+  wrappedFlights: 'เที่ยวบิน',
+  wrappedTrips: 'ทริป',
+  wrappedCountries: 'ประเทศ',
+  wrappedKm: 'กม.',
   endingSubtitle: 'สรุปการเดินทาง',
   endingDistance: 'ระยะทางรวม',
   endingAroundEarth: (pct) => `≈ ${pct}% รอบโลก`,

@@ -196,11 +196,18 @@ export async function exportTimelineVideo(
     [firstFrame.cameraCenter.lng, firstFrame.cameraCenter.lat],
     firstFrame.cameraZoom,
     2,
+    settings.mapMode,
   );
 
   try {
     await renderer.waitReady();
-    renderer.jumpCamera(firstFrame.cameraCenter.lat, firstFrame.cameraCenter.lng, firstFrame.cameraZoom);
+    renderer.jumpCamera(
+      firstFrame.cameraCenter.lat,
+      firstFrame.cameraCenter.lng,
+      firstFrame.cameraZoom,
+      undefined,
+      firstFrame.cameraPitch,
+    );
     await renderer.waitForTiles(3000);
 
     const avcConfig = await pickSupportedAvcConfig(width, height, fps, bitrate);
@@ -338,7 +345,8 @@ async function exportWithWebCodecs(params: {
       state.cameraCenter.lat,
       state.cameraCenter.lng,
       state.cameraZoom,
-      renderer.getPaddingForState(state),
+      renderer.getPaddingForState(state, settings.mapMode),
+      state.cameraPitch,
     );
 
     // Wait for tiles when panning into new map areas
@@ -465,7 +473,8 @@ async function exportWithMediaRecorder(params: {
       state.cameraCenter.lat,
       state.cameraCenter.lng,
       state.cameraZoom,
-      renderer.getPaddingForState(state),
+      renderer.getPaddingForState(state, settings.mapMode),
+      state.cameraPitch,
     );
     await renderer.waitForTiles(600);
     renderer.compositeToCanvas(canvas, track, state, settings, lang);

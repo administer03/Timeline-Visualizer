@@ -11,6 +11,7 @@ export interface DrawMarkerOptions {
   scale: number;
   altitudeFactor?: number; // 0..1 for flying arc altitude effect
   pulsePhase?: number; // 0..1 continuous animation phase
+  is3d?: boolean;
 }
 
 export function resolveDisplayMode(
@@ -46,6 +47,7 @@ export function drawTransportMarker(opts: DrawMarkerOptions): void {
     scale,
     altitudeFactor = 0,
     pulsePhase = 0,
+    is3d = false,
   } = opts;
 
   ctx.save();
@@ -65,7 +67,7 @@ export function drawTransportMarker(opts: DrawMarkerOptions): void {
   }
 
   if (mode === 'flying') {
-    drawAirplane(ctx, x, y, bearingDeg, color, scale, altitudeFactor);
+    drawAirplane(ctx, x, y, bearingDeg, color, scale, altitudeFactor, is3d);
     ctx.restore();
     return;
   }
@@ -190,10 +192,11 @@ function drawAirplane(
   color: string,
   scale: number,
   altitudeFactor: number,
+  is3d = false,
 ): void {
   const rad = (bearingDeg * Math.PI) / 180;
-  const planeScale = scale * (1.65 + altitudeFactor * 0.55);
-  const shadowOffset = (8 + altitudeFactor * 20) * scale;
+  const planeScale = scale * (is3d ? 1.85 + altitudeFactor * 0.65 : 1.65 + altitudeFactor * 0.55);
+  const shadowOffset = (is3d ? 12 + altitudeFactor * 26 : 8 + altitudeFactor * 20) * scale;
 
   const tracePlanePath = (c: CanvasRenderingContext2D) => {
     // Nose points UP (0 deg North)
@@ -224,28 +227,58 @@ function drawAirplane(
   ctx.rotate(rad);
   ctx.scale(planeScale * 0.88, planeScale * 0.88);
   tracePlanePath(ctx);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
-  ctx.filter = `blur(${Math.max(1, 2.5 * scale)}px)`;
+  ctx.fillStyle = is3d ? 'rgba(2, 6, 23, 0.48)' : 'rgba(15, 23, 42, 0.32)';
+  ctx.filter = `blur(${Math.max(1, 2.8 * scale)}px)`;
   ctx.fill();
   ctx.restore();
 
-  // Main jet body with crisp white outline
+  // Main jet body: crisp pure white airliner in 3D Globe mode (matching reference video), colored badge-jet in 2D
   ctx.save();
-  ctx.translate(x, y - altitudeFactor * 6 * scale);
+  ctx.translate(x, y - altitudeFactor * (is3d ? 10 : 6) * scale);
   ctx.rotate(rad);
   ctx.scale(planeScale, planeScale);
   tracePlanePath(ctx);
-  ctx.lineWidth = 2.6;
-  ctx.strokeStyle = '#ffffff';
-  ctx.stroke();
-  ctx.fillStyle = color;
-  ctx.fill();
+  if (is3d) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = '#f8fafc';
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
+    ctx.stroke();
 
-  // Cockpit highlight
-  ctx.beginPath();
-  ctx.ellipse(0, -9, 1.1, 2.6, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.fill();
+    // Subtle right-wing shading for 3D depth
+    ctx.beginPath();
+    ctx.moveTo(0, -17);
+    ctx.lineTo(2.5, -6);
+    ctx.lineTo(16, 3);
+    ctx.lineTo(16, 6.2);
+    ctx.lineTo(2.6, 2.2);
+    ctx.lineTo(2.1, 10.5);
+    ctx.lineTo(6.8, 13.8);
+    ctx.lineTo(6.8, 16.2);
+    ctx.lineTo(0, 14);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.fill();
+
+    // Cockpit window
+    ctx.beginPath();
+    ctx.ellipse(0, -11, 1.3, 2.4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e293b';
+    ctx.fill();
+  } else {
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.ellipse(0, -9, 1.1, 2.6, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fill();
+  }
   ctx.restore();
 }
 

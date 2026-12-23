@@ -202,12 +202,97 @@ const CITIES: CityTuple[] = [
   ['Buenos Aires', 'บัวโนสไอเรส', 'Argentina', 'อาร์เจนตินา', -34.6037, -58.3816],
 ];
 
+const COUNTRY_FLAGS: Record<string, string> = {
+  Thailand: '🇹🇭',
+  Taiwan: '🇹🇼',
+  Japan: '🇯🇵',
+  'South Korea': '🇰🇷',
+  'Hong Kong': '🇭🇰',
+  Macau: '🇲🇴',
+  China: '🇨🇳',
+  Singapore: '🇸🇬',
+  Malaysia: '🇲🇾',
+  Vietnam: '🇻🇳',
+  Laos: '🇱🇦',
+  Cambodia: '🇰🇭',
+  Myanmar: '🇲🇲',
+  Indonesia: '🇮🇩',
+  Philippines: '🇵🇭',
+  India: '🇮🇳',
+  Nepal: '🇳🇵',
+  'Sri Lanka': '🇱🇰',
+  UAE: '🇦🇪',
+  Qatar: '🇶🇦',
+  Turkey: '🇹🇷',
+  Egypt: '🇪🇬',
+  'United Kingdom': '🇬🇧',
+  France: '🇫🇷',
+  Netherlands: '🇳🇱',
+  Belgium: '🇧🇪',
+  Germany: '🇩🇪',
+  Switzerland: '🇨🇭',
+  Austria: '🇦🇹',
+  Czechia: '🇨🇿',
+  Hungary: '🇭🇺',
+  Italy: '🇮🇹',
+  Spain: '🇪🇸',
+  Portugal: '🇵🇹',
+  Greece: '🇬🇷',
+  Sweden: '🇸🇪',
+  Denmark: '🇩🇰',
+  Norway: '🇳🇴',
+  Finland: '🇫🇮',
+  Iceland: '🇮🇸',
+  Ireland: '🇮🇪',
+  Poland: '🇵🇱',
+  Australia: '🇦🇺',
+  'New Zealand': '🇳🇿',
+  USA: '🇺🇸',
+  Canada: '🇨🇦',
+  Mexico: '🇲🇽',
+  Brazil: '🇧🇷',
+  Argentina: '🇦🇷',
+};
+
 export interface CityLookup {
   city: string;
   country: string;
+  countryEn: string;
+  flag: string;
   label: string;
   distanceKm: number;
 }
+
+// Major international metro hubs receive a gentle proximity preference so airports
+// (e.g. Suvarnabhumi -> Bangkok, Kansai -> Osaka, Taoyuan -> Taipei, Narita -> Tokyo)
+// display the iconic destination city rather than an airport suburb.
+const MAJOR_METRO_HUBS = new Set([
+  'Bangkok',
+  'Chiang Mai',
+  'Phuket',
+  'Taipei',
+  'Tokyo',
+  'Osaka',
+  'Seoul',
+  'Hong Kong',
+  'Singapore',
+  'Kuala Lumpur',
+  'Hanoi',
+  'Ho Chi Minh City',
+  'Jakarta',
+  'Manila',
+  'Shanghai',
+  'Beijing',
+  'Guangzhou',
+  'Dubai',
+  'London',
+  'Paris',
+  'New York',
+  'Los Angeles',
+  'San Francisco',
+  'Sydney',
+  'Melbourne',
+]);
 
 /**
  * Finds the nearest known city within maxDistanceKm (default 140 km) completely offline.
@@ -219,28 +304,35 @@ export function lookupNearestCity(
   maxDistanceKm = 140,
 ): CityLookup | null {
   let best: CityTuple | null = null;
-  let bestDist = Infinity;
+  let bestScore = Infinity;
+  let bestRealDist = Infinity;
 
   for (let i = 0; i < CITIES.length; i++) {
     const c = CITIES[i];
     // Fast bounding-box reject before haversine
     if (Math.abs(c[4] - lat) > 2.2 || Math.abs(c[5] - lng) > 2.8) continue;
     const d = haversineKm({ lat, lng }, { lat: c[4], lng: c[5] });
-    if (d < bestDist) {
-      bestDist = d;
+    const hubBonus = MAJOR_METRO_HUBS.has(c[0]) && d <= 55 ? 24 : 0;
+    const score = Math.max(0, d - hubBonus);
+    if (score < bestScore) {
+      bestScore = score;
+      bestRealDist = d;
       best = c;
     }
   }
 
-  if (!best || bestDist > maxDistanceKm) return null;
+  if (!best || bestRealDist > maxDistanceKm) return null;
 
   const city = lang === 'th' ? best[1] : best[0];
   const country = lang === 'th' ? best[3] : best[2];
+  const flag = COUNTRY_FLAGS[best[2]] ?? '📍';
   return {
     city,
     country,
+    countryEn: best[2],
+    flag,
     label: city === country ? city : `${city}, ${country}`,
-    distanceKm: bestDist,
+    distanceKm: bestRealDist,
   };
 }
 

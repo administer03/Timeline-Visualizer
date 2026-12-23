@@ -17,6 +17,8 @@ import type {
   FilmStyleId,
   FilteredStats,
   Lang,
+  LineStyle,
+  MapMode,
   MarkerStyle,
   ParsedTimeline,
   TimelineTrip,
@@ -71,10 +73,12 @@ export class TimelineStudio {
     pointCount: 0,
     distanceKm: 0,
     longTripCount: 0,
+    flightCount: 0,
     dayCount: 0,
     spanDays: 1,
     placesCount: 0,
     countries: [],
+    majorStops: [],
     longestHopKm: 0,
     longestHopTime: 0,
     farthestFromStartKm: 0,
@@ -85,8 +89,11 @@ export class TimelineStudio {
   };
 
   private settings: VideoSettings = {
+    mapMode: '2d',
     style: 'voyager',
-    trailColorMode: 'by-mode',
+    trailColorMode: 'by-trip',
+    lineStyle: 'light',
+    colorSeed: 0,
     markerStyle: 'plane-car',
     cameraMode: 'region',
     longTripsOnly: false,
@@ -231,6 +238,7 @@ export class TimelineStudio {
             this.stats = computeFilteredStats(this.filteredTrips, this.timeline.visits, this.lang);
             if (this.track) {
               this.track.countries = this.stats.countries;
+              this.track.majorStops = this.stats.majorStops;
             }
           }
           this.renderTopAndFooter();
@@ -445,12 +453,17 @@ export class TimelineStudio {
     this.stats = computeFilteredStats(this.filteredTrips, this.timeline.visits, this.lang);
 
     const motionSec = this.getEffectiveMotionDurationSec();
+    const homeAnchor = this.timeline.visitClusters[0]
+      ? { lat: this.timeline.visitClusters[0].lat, lng: this.timeline.visitClusters[0].lng }
+      : null;
     this.track = buildAnimationTrack(
       this.filteredTrips,
       motionSec,
       this.settings.cameraMode,
       360,
       this.stats,
+      this.settings.mapMode,
+      homeAnchor,
     );
     if (resetPosition || this.currentSec > this.track.totalDurationSec) {
       this.currentSec = 0;
@@ -474,6 +487,8 @@ export class TimelineStudio {
         this.settings.style,
         [center.lng, center.lat],
         zoom,
+        undefined,
+        this.settings.mapMode,
       );
       await this.renderer.waitReady();
       await this.renderer.waitForTiles(2000);
@@ -934,6 +949,18 @@ export class TimelineStudio {
           <h2 class="section-title">${escapeHtml(tr.filmStyles)}</h2>
         </div>
 
+        <div class="field" style="margin-bottom:12px;">
+          <span class="field-label">${escapeHtml(tr.mapModeLabel)}</span>
+          <div class="pin-grid">
+            <button type="button" class="segmented-btn ${this.settings.mapMode === '2d' ? 'active' : ''}" data-map-mode="2d">
+              🗺️ ${escapeHtml(tr.mapMode2d)}
+            </button>
+            <button type="button" class="segmented-btn ${this.settings.mapMode === '3d' ? 'active' : ''}" data-map-mode="3d">
+              🌍 ${escapeHtml(tr.mapMode3d)}
+            </button>
+          </div>
+        </div>
+
         <div class="style-grid">${styleCards}</div>
         <p class="helper-text">${escapeHtml(tr.styleHint)}</p>
 
@@ -981,6 +1008,25 @@ export class TimelineStudio {
           </div>
         </div>
 
+        <div class="field" style="margin-top:12px;">
+          <div class="field-label">
+            <span>${escapeHtml(tr.lineStyleLabel)}</span>
+            ${
+              this.settings.trailColorMode === 'by-trip'
+                ? `<button type="button" class="btn btn-ghost" id="btn-shuffle-colors" style="padding:2px 6px;font-size:12px;">🎲 ${escapeHtml(tr.shuffleColors)}</button>`
+                : ''
+            }
+          </div>
+          <div class="pin-grid">
+            <button type="button" class="segmented-btn ${this.settings.lineStyle === 'light' ? 'active' : ''}" data-line-style="light">
+              ✨ ${escapeHtml(tr.lineStyleLight)}
+            </button>
+            <button type="button" class="segmented-btn ${this.settings.lineStyle === 'normal' ? 'active' : ''}" data-line-style="normal">
+              ➖ ${escapeHtml(tr.lineStyleNormal)}
+            </button>
+          </div>
+        </div>
+
         <details class="accordion" id="fine-tune-details" ${this.fineTuneOpen ? 'open' : ''}>
           <summary>
             <span>${escapeHtml(tr.fineTune)}</span>
@@ -991,6 +1037,7 @@ export class TimelineStudio {
               <label class="field">
                 <span class="field-label">${escapeHtml(tr.trailColorLabel)}</span>
                 <select class="select" id="select-trail-color">
+                  <option value="by-trip" ${this.settings.trailColorMode === 'by-trip' ? 'selected' : ''}>${escapeHtml(tr.trailByTrip)}</option>
                   <option value="by-mode" ${this.settings.trailColorMode === 'by-mode' ? 'selected' : ''}>${escapeHtml(tr.trailByMode)}</option>
                   <option value="theme-accent" ${this.settings.trailColorMode === 'theme-accent' ? 'selected' : ''}>${escapeHtml(tr.trailByTheme)}</option>
                 </select>
@@ -1228,6 +1275,23 @@ export class TimelineStudio {
     startInput?.addEventListener('change', onDateInputChange);
     endInput?.addEventListener('change', onDateInputChange);
 
+    // 2D / 3D map view mode
+    col.querySelectorAll<HTMLButtonElement>('[data-map-mode]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const nextMode = btn.dataset.mapMode as MapMode;
+        if (nextMode === this.settings.mapMode) return;
+        this.settings.mapMode = nextMode;
+        this.renderControls();
+        if (this.timeline) {
+          this.rebuildTrackAndPreview(false);
+        }
+        if (this.renderer) {
+          await this.renderer.setStyleAndMode(this.settings.style, nextMode);
+          this.drawCurrentPreviewFrame();
+        }
+      });
+    });
+
     // Film style selection
     col.querySelectorAll<HTMLButtonElement>('[data-style-id]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -1236,7 +1300,7 @@ export class TimelineStudio {
         this.settings.style = nextStyle;
         this.renderControls();
         if (this.renderer) {
-          await this.renderer.setStyle(nextStyle);
+          await this.renderer.setStyleAndMode(nextStyle, this.settings.mapMode);
           this.drawCurrentPreviewFrame();
         }
       });
@@ -1271,6 +1335,21 @@ export class TimelineStudio {
         this.rebuildTrackAndPreview(false);
         this.renderControls();
       });
+    });
+
+    col.querySelectorAll<HTMLButtonElement>('[data-line-style]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextLine = btn.dataset.lineStyle as LineStyle;
+        if (nextLine === this.settings.lineStyle) return;
+        this.settings.lineStyle = nextLine;
+        this.renderControls();
+        this.drawCurrentPreviewFrame();
+      });
+    });
+
+    col.querySelector('#btn-shuffle-colors')?.addEventListener('click', () => {
+      this.settings.colorSeed = (this.settings.colorSeed + 1) % 14;
+      this.drawCurrentPreviewFrame();
     });
 
     col.querySelector<HTMLSelectElement>('#select-trip-filter')?.addEventListener('change', (e) => {

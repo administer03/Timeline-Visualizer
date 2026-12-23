@@ -1,4 +1,4 @@
-import { lookupCountryName } from './cities';
+import { lookupCountryName, lookupNearestCity } from './cities';
 import {
   formatMonthDay,
   formatMonthYear,
@@ -9,6 +9,7 @@ import type {
   DatePreset,
   FilteredStats,
   Lang,
+  MajorStop,
   ParsedTimeline,
   TimelineTrip,
   TransportMode,
@@ -41,6 +42,7 @@ export function computeFilteredStats(
   let pointCount = 0;
   let distanceKm = 0;
   let longTripCount = 0;
+  let flightCount = 0;
   let longestHopKm = 0;
   let longestHopTime = 0;
   let farthestFromStartKm = 0;
@@ -48,6 +50,39 @@ export function computeFilteredStats(
   const dayDistances = new Map<string, { km: number; ms: number }>();
   const modeMap = new Map<TransportMode, { km: number; count: number }>();
   const countryCounts = new Map<string, number>();
+  const cityHubs = new Map<
+    string,
+    {
+      lat: number;
+      lng: number;
+      city: string;
+      country: string;
+      flag: string;
+      weight: number;
+      firstSeenTime: number;
+    }
+  >();
+
+  const registerHub = (lat: number, lng: number, time: number, weight: number) => {
+    const info = lookupNearestCity(lat, lng, lang, 120);
+    if (!info) return;
+    const key = `${info.city}|${info.countryEn}`;
+    const existing = cityHubs.get(key);
+    if (existing) {
+      existing.weight += weight;
+      if (time < existing.firstSeenTime) existing.firstSeenTime = time;
+    } else {
+      cityHubs.set(key, {
+        lat,
+        lng,
+        city: info.city,
+        country: info.country,
+        flag: info.flag,
+        weight,
+        firstSeenTime: time,
+      });
+    }
+  };
 
   const firstPoint = trips[0]?.points[0] ?? null;
   let minT = Infinity;
@@ -57,6 +92,7 @@ export function computeFilteredStats(
     pointCount += t.points.length;
     distanceKm += t.distanceKm;
     if (t.isLongTrip) longTripCount++;
+    if (t.mode === 'flying') flightCount++;
     if (t.startTime < minT) minT = t.startTime;
     if (t.endTime > maxT) maxT = t.endTime;
 
@@ -83,12 +119,16 @@ export function computeFilteredStats(
       }
     }
 
-    // Sample country from trip endpoints
+    // Sample country & hub stops from trip endpoints (flights/long trips weight higher so iconic cities win)
+    const hubWeight = t.mode === 'flying' ? 6 : t.isLongTrip ? 3 : 1;
     const cStart = lookupCountryName(t.points[0].lat, t.points[0].lng, lang);
     if (cStart) countryCounts.set(cStart, (countryCounts.get(cStart) ?? 0) + 1);
+    registerHub(t.points[0].lat, t.points[0].lng, t.startTime, hubWeight);
+
     const lastPt = t.points[t.points.length - 1];
     const cEnd = lookupCountryName(lastPt.lat, lastPt.lng, lang);
     if (cEnd) countryCounts.set(cEnd, (countryCounts.get(cEnd) ?? 0) + 1);
+    registerHub(lastPt.lat, lastPt.lng, t.endTime, hubWeight);
 
     const entry = modeMap.get(t.mode) ?? { km: 0, count: 0 };
     entry.km += t.distanceKm;
@@ -147,14 +187,33 @@ export function computeFilteredStats(
     .map(([mode, v]) => ({ mode, km: v.km, count: v.count }))
     .sort((a, b) => b.km - a.km);
 
+  // Select top geographically distinct major city stops for floating map flag pills
+  const sortedHubs = Array.from(cityHubs.values()).sort((a, b) => b.weight - a.weight);
+  const majorStops: MajorStop[] = [];
+  for (const hub of sortedHubs) {
+    if (majorStops.length >= 12) break;
+    const tooClose = majorStops.some((s) => haversineKm(s, hub) < 55);
+    if (tooClose) continue;
+    majorStops.push({
+      lat: hub.lat,
+      lng: hub.lng,
+      city: hub.city,
+      country: hub.country,
+      flag: hub.flag,
+      firstSeenTime: hub.firstSeenTime,
+    });
+  }
+
   return {
     pointCount,
     distanceKm,
     longTripCount,
+    flightCount,
     dayCount: days.size,
     spanDays,
     placesCount: placeKeys.size,
     countries,
+    majorStops,
     longestHopKm,
     longestHopTime,
     farthestFromStartKm,

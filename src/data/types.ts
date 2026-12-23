@@ -89,11 +89,15 @@ export interface DatePreset {
 
 export type FilmStyleId = 'voyager' | 'classic' | 'gold' | 'midnight' | 'bloom';
 
+export type MapMode = '2d' | '3d';
+
 export type AspectRatio = '9:16' | '1:1' | '16:9';
 
 export type MarkerStyle = 'plane-car' | 'plane-car-train' | 'transport' | 'dot';
 
-export type TrailColorMode = 'by-mode' | 'theme-accent';
+export type TrailColorMode = 'by-trip' | 'by-mode' | 'theme-accent';
+
+export type LineStyle = 'light' | 'normal';
 
 export type CameraMode = 'region' | 'overview' | 'steady' | 'dynamic';
 
@@ -104,8 +108,11 @@ export type ExportFps = 24 | 30;
 export type DurationChoice = 'auto' | 15 | 30 | 45 | 60;
 
 export interface VideoSettings {
+  mapMode: MapMode;
   style: FilmStyleId;
   trailColorMode: TrailColorMode;
+  lineStyle: LineStyle;
+  colorSeed: number;
   markerStyle: MarkerStyle;
   cameraMode: CameraMode;
   longTripsOnly: boolean;
@@ -122,14 +129,25 @@ export interface VideoSettings {
   musicFile: File | null;
 }
 
+export interface MajorStop {
+  lat: number;
+  lng: number;
+  city: string;
+  country: string;
+  flag: string;
+  firstSeenTime: number;
+}
+
 export interface FilteredStats {
   pointCount: number;
   distanceKm: number;
   longTripCount: number;
+  flightCount: number;
   dayCount: number;
   spanDays: number;
   placesCount: number;
   countries: string[];
+  majorStops: MajorStop[];
   longestHopKm: number;
   longestHopTime: number;
   farthestFromStartKm: number;
