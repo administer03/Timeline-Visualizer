@@ -34,21 +34,24 @@ async function pickSupportedAvcConfig(
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
     return null;
   }
+  const hardwarePreferences: HardwareAcceleration[] = ['prefer-hardware', 'no-preference'];
   const candidates = ['avc1.640028', 'avc1.4d0028', 'avc1.42001f'];
-  for (const codec of candidates) {
-    const cfg: VideoEncoderConfig = {
-      codec,
-      width,
-      height,
-      bitrate,
-      framerate: fps,
-      hardwareAcceleration: 'prefer-hardware',
-    };
-    try {
-      const support = await VideoEncoder.isConfigSupported(cfg);
-      if (support.supported) return cfg;
-    } catch {
-      // Try next codec profile
+  for (const hardwareAcceleration of hardwarePreferences) {
+    for (const codec of candidates) {
+      const cfg: VideoEncoderConfig = {
+        codec,
+        width,
+        height,
+        bitrate,
+        framerate: fps,
+        hardwareAcceleration,
+      };
+      try {
+        const support = await VideoEncoder.isConfigSupported(cfg);
+        if (support.supported) return cfg;
+      } catch {
+        // Try next codec profile / hardware preference
+      }
     }
   }
   return null;
@@ -436,18 +439,28 @@ async function exportWithMediaRecorder(params: {
     signal,
   } = params;
 
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error(
+      'Video recording is not supported in this browser. Please open in Safari or Chrome.',
+    );
+  }
+
   const mimeCandidates = [
+    'video/mp4;codecs=avc1.42E01E',
+    'video/mp4',
     'video/webm;codecs=vp9',
     'video/webm;codecs=vp8',
     'video/webm',
   ];
-  const mimeType =
-    mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+  const supportedMime =
+    typeof MediaRecorder.isTypeSupported === 'function'
+      ? mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m))
+      : undefined;
 
   const stream = canvas.captureStream(fps);
   const chunks: BlobPart[] = [];
   const recorder = new MediaRecorder(stream, {
-    mimeType,
+    ...(supportedMime ? { mimeType: supportedMime } : {}),
     videoBitsPerSecond: settings.resolution === '1080p' ? 7_500_000 : 4_500_000,
   });
 
@@ -504,9 +517,12 @@ async function exportWithMediaRecorder(params: {
   recorder.stop();
   await stoppedPromise;
 
+  const finalMime = recorder.mimeType || supportedMime || 'video/mp4';
+  const extension: 'mp4' | 'webm' = finalMime.toLowerCase().includes('mp4') ? 'mp4' : 'webm';
+
   return {
-    blob: new Blob(chunks, { type: mimeType }),
-    extension: 'webm',
-    mimeType,
+    blob: new Blob(chunks, { type: finalMime }),
+    extension,
+    mimeType: finalMime,
   };
 }

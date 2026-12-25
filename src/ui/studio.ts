@@ -42,6 +42,12 @@ import {
   TRANSLATIONS,
 } from '../i18n/translations';
 import { FILM_THEME_LIST, MODE_COLORS } from '../map/themes';
+import {
+  buildAndroidExternalBrowserIntentUrl,
+  copyTextToClipboard,
+  detectBrowserEnv,
+  type BrowserEnv,
+} from '../utils/browser';
 
 function escapeHtml(str: string): string {
   return str
@@ -127,13 +133,21 @@ export class TimelineStudio {
   private previewAudioUrl: string | null = null;
 
   // Export state
+  private readonly browserEnv: BrowserEnv = detectBrowserEnv();
+  private inAppBannerDismissed = false;
+  private copiedLinkFeedback = false;
+  private copiedLinkTimer: number | null = null;
   private isExporting = false;
   private exportAbort: AbortController | null = null;
   private exportProgress: ExportProgress | null = null;
   private lastExportUrl: string | null = null;
+  private lastExportBlob: Blob | null = null;
+  private lastExportMimeType = 'video/mp4';
   private lastExportName = '';
+  private exportActionHint = '';
 
   // Persistent stage elements (kept alive across control re-renders so MapLibre never reloads!)
+  private inAppBannerSlotEl: HTMLDivElement | null = null;
   private stageWrapEl: HTMLDivElement | null = null;
   private mapHostEl: HTMLDivElement | null = null;
   private canvasEl: HTMLCanvasElement | null = null;
@@ -180,6 +194,8 @@ export class TimelineStudio {
           </div>
         </header>
 
+        <div id="inapp-banner-slot"></div>
+
         <main class="studio-main">
           <section class="controls-col" id="controls-col"></section>
           <aside class="preview-col">
@@ -211,6 +227,7 @@ export class TimelineStudio {
       </div>
     `;
 
+    this.inAppBannerSlotEl = this.root.querySelector('#inapp-banner-slot');
     this.stageWrapEl = this.root.querySelector('#stage-wrap');
     this.mapHostEl = this.root.querySelector('#map-host');
     this.canvasEl = this.root.querySelector('#preview-canvas');
@@ -358,10 +375,78 @@ export class TimelineStudio {
     if (guideBtnEl) guideBtnEl.textContent = `📖 ${tr.exportGuideBtn}`;
     if (footerEl) footerEl.textContent = tr.footerCredit;
     if (this.showExportGuide) this.renderExportGuideModal();
+    this.renderInAppBanner();
 
     this.root.querySelectorAll<HTMLButtonElement>('.lang-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.lang === this.lang);
     });
+  }
+
+  private async handleCopyCurrentLink(): Promise<void> {
+    const ok = await copyTextToClipboard(window.location.href);
+    if (!ok) return;
+    this.copiedLinkFeedback = true;
+    if (this.copiedLinkTimer !== null) {
+      window.clearTimeout(this.copiedLinkTimer);
+    }
+    this.renderInAppBanner();
+    this.renderExportBanner();
+    this.copiedLinkTimer = window.setTimeout(() => {
+      this.copiedLinkFeedback = false;
+      this.copiedLinkTimer = null;
+      this.renderInAppBanner();
+      this.renderExportBanner();
+    }, 2200);
+  }
+
+  private renderInAppBanner(): void {
+    if (!this.inAppBannerSlotEl) return;
+    if (!this.browserEnv.isInAppBrowser || this.inAppBannerDismissed) {
+      this.inAppBannerSlotEl.innerHTML = '';
+      return;
+    }
+
+    const tr = TRANSLATIONS[this.lang];
+    const appName = this.browserEnv.inAppName || 'In-App Browser';
+    const bodyText = this.browserEnv.isAndroid
+      ? tr.inAppBannerAndroidBody
+      : tr.inAppBannerIosBody;
+    const intentUrl = this.browserEnv.isAndroid
+      ? buildAndroidExternalBrowserIntentUrl(window.location.href)
+      : null;
+    const copyLabel = this.copiedLinkFeedback ? `✓ ${tr.linkCopied}` : `📋 ${tr.copyLink}`;
+
+    this.inAppBannerSlotEl.innerHTML = `
+      <div class="inapp-banner-wrap">
+        <div class="inapp-banner" role="alert">
+          <div class="inapp-banner-content">
+            <div class="inapp-banner-title">⚠️ ${escapeHtml(tr.inAppBannerTitle(appName))}</div>
+            <div class="inapp-banner-body">${escapeHtml(bodyText)}</div>
+            <div class="inapp-banner-actions">
+              ${
+                intentUrl
+                  ? `<a class="btn btn-primary btn-sm" href="${escapeHtml(intentUrl)}" style="text-decoration:none;">🌐 ${escapeHtml(tr.openInBrowser)}</a>`
+                  : ''
+              }
+              <button type="button" class="btn ${intentUrl ? 'btn-secondary' : 'btn-primary'} btn-sm" id="btn-copy-inapp-link">${escapeHtml(copyLabel)}</button>
+            </div>
+          </div>
+          <button type="button" class="inapp-banner-close" id="btn-dismiss-inapp" aria-label="${escapeHtml(tr.closeLabel)}">×</button>
+        </div>
+      </div>
+    `;
+
+    this.inAppBannerSlotEl
+      .querySelector<HTMLButtonElement>('#btn-copy-inapp-link')
+      ?.addEventListener('click', () => {
+        void this.handleCopyCurrentLink();
+      });
+    this.inAppBannerSlotEl
+      .querySelector<HTMLButtonElement>('#btn-dismiss-inapp')
+      ?.addEventListener('click', () => {
+        this.inAppBannerDismissed = true;
+        this.renderInAppBanner();
+      });
   }
 
   private getEffectiveMotionDurationSec(): number {
@@ -681,6 +766,65 @@ export class TimelineStudio {
       });
   }
 
+  private getExportedFile(): File | null {
+    if (!this.lastExportBlob || !this.lastExportName) return null;
+    try {
+      return new File([this.lastExportBlob], this.lastExportName, {
+        type: this.lastExportMimeType,
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  private canNativeShareFile(): boolean {
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+      return false;
+    }
+    if (typeof navigator.canShare !== 'function') {
+      return false;
+    }
+    const file = this.getExportedFile();
+    if (!file) return false;
+    try {
+      return navigator.canShare({ files: [file] });
+    } catch {
+      return false;
+    }
+  }
+
+  private triggerAnchorDownload(): void {
+    if (!this.lastExportUrl) return;
+    const a = document.createElement('a');
+    a.href = this.lastExportUrl;
+    a.download = this.lastExportName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  private async handleShareOrSaveVideo(): Promise<void> {
+    const file = this.getExportedFile();
+    if (!file) return;
+    const tr = TRANSLATIONS[this.lang];
+    try {
+      await navigator.share({
+        files: [file],
+        title: this.settings.title || tr.appName,
+      });
+      this.exportActionHint = '';
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      this.exportActionHint = tr.shareFailedHint;
+      if (!this.browserEnv.isInAppBrowser) {
+        this.triggerAnchorDownload();
+      }
+      this.renderExportBanner();
+    }
+  }
+
   private renderExportBanner(): void {
     if (!this.exportBannerSlotEl) return;
     const tr = TRANSLATIONS[this.lang];
@@ -688,14 +832,79 @@ export class TimelineStudio {
       this.exportBannerSlotEl.innerHTML = '';
       return;
     }
+
+    const isExpanded = this.browserEnv.isMobile || this.browserEnv.isInAppBrowser;
+    if (!isExpanded) {
+      this.exportBannerSlotEl.innerHTML = `
+        <div class="success-banner">
+          <span>✅ ${escapeHtml(tr.exportComplete)}</span>
+          <a class="btn btn-sm btn-secondary" href="${this.lastExportUrl}" download="${escapeHtml(this.lastExportName)}" style="text-decoration:none;">
+            ${escapeHtml(tr.downloadAgain)}
+          </a>
+        </div>
+      `;
+      return;
+    }
+
+    const headline = this.browserEnv.isInAppBrowser
+      ? tr.exportCompleteInApp
+      : tr.exportCompleteMobile;
+    const canShare = this.canNativeShareFile();
+    const intentUrl =
+      this.browserEnv.isInAppBrowser && this.browserEnv.isAndroid
+        ? buildAndroidExternalBrowserIntentUrl(window.location.href)
+        : null;
+    const copyLabel = this.copiedLinkFeedback ? `✓ ${tr.linkCopied}` : `📋 ${tr.copyLink}`;
+    const hintText = this.exportActionHint
+      ? this.exportActionHint
+      : this.browserEnv.isIos && !this.browserEnv.isInAppBrowser && canShare
+        ? tr.iosSaveHint
+        : '';
+
     this.exportBannerSlotEl.innerHTML = `
-      <div class="success-banner">
-        <span>✅ ${escapeHtml(tr.exportComplete)}</span>
-        <a class="btn btn-sm btn-secondary" href="${this.lastExportUrl}" download="${escapeHtml(this.lastExportName)}" style="text-decoration:none;">
-          ${escapeHtml(tr.downloadAgain)}
-        </a>
+      <div class="success-banner export-banner-mobile">
+        <div>${this.browserEnv.isInAppBrowser ? '⚠️' : '✅'} ${escapeHtml(headline)}</div>
+        <video class="export-video-preview" src="${this.lastExportUrl}" controls playsinline preload="metadata"></video>
+        <div class="export-actions">
+          ${
+            canShare
+              ? `<button type="button" class="btn btn-sm btn-primary" id="btn-share-video">📲 ${escapeHtml(tr.saveShareVideo)}</button>`
+              : ''
+          }
+          ${
+            !this.browserEnv.isInAppBrowser
+              ? `<a class="btn btn-sm ${canShare ? 'btn-secondary' : 'btn-primary'}" href="${this.lastExportUrl}" download="${escapeHtml(this.lastExportName)}" style="text-decoration:none;">⬇️ ${escapeHtml(tr.downloadAgain)}</a>`
+              : ''
+          }
+          ${
+            intentUrl
+              ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(intentUrl)}" style="text-decoration:none;">🌐 ${escapeHtml(tr.openInBrowser)}</a>`
+              : ''
+          }
+          ${
+            this.browserEnv.isInAppBrowser
+              ? `<button type="button" class="btn btn-sm btn-secondary" id="btn-copy-export-link">${escapeHtml(copyLabel)}</button>`
+              : ''
+          }
+        </div>
+        ${
+          hintText
+            ? `<div class="export-hint${this.exportActionHint ? ' export-hint-warn' : ''}">${escapeHtml(hintText)}</div>`
+            : ''
+        }
       </div>
     `;
+
+    this.exportBannerSlotEl
+      .querySelector<HTMLButtonElement>('#btn-share-video')
+      ?.addEventListener('click', () => {
+        void this.handleShareOrSaveVideo();
+      });
+    this.exportBannerSlotEl
+      .querySelector<HTMLButtonElement>('#btn-copy-export-link')
+      ?.addEventListener('click', () => {
+        void this.handleCopyCurrentLink();
+      });
   }
 
   private async handleExportVideo(): Promise<void> {
@@ -703,6 +912,7 @@ export class TimelineStudio {
 
     this.pausePlayback();
     this.isExporting = true;
+    this.exportActionHint = '';
     this.exportAbort = new AbortController();
     this.exportProgress = { stage: 'rendering', percent: 0, frame: 0, totalFrames: 1 };
     this.updatePreviewStageMeta();
@@ -722,6 +932,8 @@ export class TimelineStudio {
       if (this.lastExportUrl) {
         URL.revokeObjectURL(this.lastExportUrl);
       }
+      this.lastExportBlob = result.blob;
+      this.lastExportMimeType = result.mimeType;
       this.lastExportUrl = URL.createObjectURL(result.blob);
       const slug = (this.settings.title || 'timeline-journey')
         .toLowerCase()
@@ -730,12 +942,10 @@ export class TimelineStudio {
         .slice(0, 40);
       this.lastExportName = `${slug || 'timeline-journey'}.${result.extension}`;
 
-      const a = document.createElement('a');
-      a.href = this.lastExportUrl;
-      a.download = this.lastExportName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      // In-app WebViews block blob downloads and iOS Safari drops async programmatic clicks.
+      if (!this.browserEnv.isInAppBrowser && !this.browserEnv.isIos) {
+        this.triggerAnchorDownload();
+      }
 
       void recordUsageEvent('video');
     } catch (err) {

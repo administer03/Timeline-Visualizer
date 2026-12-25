@@ -99,7 +99,18 @@ export interface Translations {
   encodingAudio: string;
   finalizingVideo: string;
   exportComplete: string;
+  exportCompleteMobile: string;
+  exportCompleteInApp: string;
   downloadAgain: string;
+  saveShareVideo: string;
+  iosSaveHint: string;
+  inAppBannerTitle: (appName: string) => string;
+  inAppBannerIosBody: string;
+  inAppBannerAndroidBody: string;
+  openInBrowser: string;
+  copyLink: string;
+  linkCopied: string;
+  shareFailedHint: string;
   previewPlaceholderTitle: string;
   previewPlaceholderSub: string;
   // Ending card
@@ -236,7 +247,18 @@ const en: Translations = {
   encodingAudio: 'Mixing optional audio track…',
   finalizingVideo: 'Finalizing video file…',
   exportComplete: 'Video ready! Download started.',
+  exportCompleteMobile: 'Video ready! Tap below to save.',
+  exportCompleteInApp: 'Video ready! In-app browsers block file downloads — open in Safari/Chrome to save.',
   downloadAgain: 'Download video',
+  saveShareVideo: 'Save / Share video',
+  iosSaveHint: 'On iPhone/iPad, tap “Save / Share video” → “Save Video” to save directly to Photos.',
+  inAppBannerTitle: (app) => `Opened inside ${app} — video downloads are blocked here`,
+  inAppBannerIosBody: 'Tap ••• in the top-right corner → Open in Safari (or copy the link and paste it in Safari) so you can save your video.',
+  inAppBannerAndroidBody: 'In-app browsers on Android cannot save generated videos. Tap “Open in Browser” below (or tap ⋮ → Open in Chrome).',
+  openInBrowser: 'Open in Browser',
+  copyLink: 'Copy link',
+  linkCopied: 'Link copied!',
+  shareFailedHint: 'Could not open the Save dialog in this browser. Please open this page in Safari or Chrome.',
   previewPlaceholderTitle: 'Upload Timeline.json to preview',
   previewPlaceholderSub:
     'Generate a colorized 9:16 travel video with plane, car, train & walking animations right in your browser.',
@@ -393,7 +415,18 @@ const th: Translations = {
   encodingAudio: 'กำลังรวมเสียงเพลงประกอบ…',
   finalizingVideo: 'กำลังบันทึกไฟล์วิดีโอ…',
   exportComplete: 'สร้างวิดีโอเสร็จแล้ว! กำลังดาวน์โหลด',
+  exportCompleteMobile: 'สร้างวิดีโอเสร็จแล้ว! แตะปุ่มด้านล่างเพื่อบันทึก',
+  exportCompleteInApp: 'สร้างวิดีโอเสร็จแล้ว! เบราว์เซอร์ในแอปบล็อกการดาวน์โหลด กรุณาเปิดใน Safari/Chrome เพื่อบันทึก',
   downloadAgain: 'ดาวน์โหลดอีกครั้ง',
+  saveShareVideo: 'บันทึก / แชร์วิดีโอ',
+  iosSaveHint: 'บน iPhone/iPad แตะ “บันทึก / แชร์วิดีโอ” → “บันทึกวิดีโอ” เพื่อเซฟลงแอป Photos โดยตรง',
+  inAppBannerTitle: (app) => `กำลังเปิดใน ${app} — เบราว์เซอร์ในแอปนี้บล็อกการดาวน์โหลดวิดีโอ`,
+  inAppBannerIosBody: 'แตะปุ่ม ••• มุมขวาบน → เปิดในเบราว์เซอร์ (Safari) หรือคัดลอกลิงก์ไปเปิดใน Safari เพื่อดาวน์โหลดวิดีโอได้ตามปกติ',
+  inAppBannerAndroidBody: 'เบราว์เซอร์ในแอปบน Android ไม่สามารถดาวน์โหลดวิดีโอที่สร้างบนเครื่องได้ แตะ “เปิดในเบราว์เซอร์” ด้านล่าง (หรือแตะ ⋮ → เปิดใน Chrome)',
+  openInBrowser: 'เปิดในเบราว์เซอร์',
+  copyLink: 'คัดลอกลิงก์',
+  linkCopied: 'คัดลอกลิงก์แล้ว!',
+  shareFailedHint: 'ไม่สามารถเปิดหน้าต่างบันทึกในเบราว์เซอร์นี้ได้ กรุณาเปิดลิงก์นี้ใน Safari หรือ Chrome',
   previewPlaceholderTitle: 'อัปโหลดไฟล์ Timeline.json เพื่อเริ่มต้น',
   previewPlaceholderSub:
     'สร้างวิดีโอการเดินทางแนวตั้ง 9:16 พร้อมแผนที่สีสันสดใสและไอคอนเครื่องบิน รถยนต์ รถไฟ ได้ทันทีในเบราว์เซอร์',
