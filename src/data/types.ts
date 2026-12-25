@@ -138,6 +138,28 @@ export interface MajorStop {
   firstSeenTime: number;
 }
 
+export interface TripPhotoSlot {
+  id: string;
+  tripGroupIndex: number;
+  city: string;
+  country: string;
+  flag: string;
+  startTime: number;
+  endTime: number;
+  durationDays: number;
+  anchorLat: number;
+  anchorLng: number;
+  triggerMotionSec: number; // moment in motion timeline right after landing + brief settle
+}
+
+export interface AttachedPhoto {
+  id: string;
+  slotId: string;
+  fileName: string;
+  objectUrl: string;
+  image: HTMLImageElement;
+}
+
 export interface FilteredStats {
   pointCount: number;
   distanceKm: number;

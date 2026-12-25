@@ -126,7 +126,7 @@ export function createDemoTimeline(): ParsedTimeline {
     {
       lat: 13.7465,
       lng: 100.5347,
-      startTime: Date.parse('2026-01-10T08:00:00+07:00'),
+      startTime: Date.parse('2026-01-01T08:00:00+07:00'),
       endTime: Date.parse('2026-01-12T08:00:00+07:00'),
       placeId: 'demo-bkk',
     },

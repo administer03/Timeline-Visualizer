@@ -127,6 +127,17 @@ export interface Translations {
   footerCredit: string;
   // Empty state
   noDataInRange: string;
+  // Trip photos
+  tripPhotosTitle: string;
+  tripPhotosOptional: string;
+  tripPhotosHint: string;
+  tripPhotosNeedsFile: string;
+  tripPhotosEmpty: string;
+  tripPhotosTripSuffix: string;
+  tripPhotosAdd: string;
+  tripPhotosAttachedCount: (count: number) => string;
+  tripPhotosDayCount: (days: number) => string;
+  tripPhotosDurationNote: (motionSec: number, photoSec: number, totalSec: number) => string;
   // Export Guide Modal
   exportGuideBtn: string;
   exportGuideLink: string;
@@ -272,6 +283,19 @@ const en: Translations = {
   },
   footerCredit: 'Map data © OpenStreetMap contributors · OpenFreeMap · 100% client-side',
   noDataInRange: 'No movement points found in the selected date range.',
+  tripPhotosTitle: 'Trip highlight photos',
+  tripPhotosOptional: 'Optional',
+  tripPhotosHint:
+    'Suggested trips from your selected dates. Attached photos appear still at the bottom of the screen while your trip keeps moving above.',
+  tripPhotosNeedsFile:
+    'Upload Timeline.json (or click Try demo trip above) to generate suggested highlight trip slots here.',
+  tripPhotosEmpty: 'No away trips detected in this date range to attach photos to.',
+  tripPhotosTripSuffix: 'trip',
+  tripPhotosAdd: '+ Add photo',
+  tripPhotosAttachedCount: (n) => (n === 1 ? '1 photo' : `${n} photos`),
+  tripPhotosDayCount: (d) => (d === 1 ? '1 day' : `${d} days`),
+  tripPhotosDurationNote: (motionSec, photoSec, totalSec) =>
+    `Final video ≈ ${totalSec.toFixed(1)} s (${motionSec} s travel + ${photoSec.toFixed(1)} s photos + 2.0 s summary)`,
   exportGuideBtn: 'Export guide',
   exportGuideLink: 'How do I get Timeline.json?',
   exportGuideTitle: 'How to Export Timeline.json from Google Maps',
@@ -429,6 +453,19 @@ const th: Translations = {
   },
   footerCredit: 'ข้อมูลแผนที่ © OpenStreetMap contributors · OpenFreeMap · ประมวลผลบนเครื่อง 100%',
   noDataInRange: 'ไม่พบข้อมูลการเดินทางในช่วงวันที่ที่เลือก',
+  tripPhotosTitle: 'แนบรูปภาพไฮไลต์ทริป',
+  tripPhotosOptional: 'ไม่บังคับ',
+  tripPhotosHint:
+    'ช่วงทริปที่แนะนำจากวันที่ที่คุณเลือก รูปที่แนบจะแสดงนิ่งๆ ด้านล่างหน้าจอให้ดูได้ชัดเจน ขณะที่แผนที่และตัวละครยังคงเคลื่อนที่ด้านบน',
+  tripPhotosNeedsFile:
+    'อัปโหลดไฟล์ Timeline.json (หรือกดลองใช้ข้อมูลตัวอย่างด้านบน) เพื่อดูช่วงทริปที่แนะนำสำหรับแนบรูปภาพที่นี่',
+  tripPhotosEmpty: 'ไม่พบทริปเดินทางไกลในช่วงวันที่นี้สำหรับแนบรูปภาพ',
+  tripPhotosTripSuffix: 'ทริป',
+  tripPhotosAdd: '+ เพิ่มรูปภาพ',
+  tripPhotosAttachedCount: (n) => `${n} รูป`,
+  tripPhotosDayCount: (d) => `${d} วัน`,
+  tripPhotosDurationNote: (motionSec, photoSec, totalSec) =>
+    `ความยาวสุทธิ ≈ ${totalSec.toFixed(1)} วินาที (เดินทาง ${motionSec} วิ + รูปภาพ ${photoSec.toFixed(1)} วิ + สรุปท้าย 2.0 วิ)`,
   exportGuideBtn: 'วิธีส่งออกไฟล์',
   exportGuideLink: 'วิธีดาวน์โหลดไฟล์ Timeline.json',
   exportGuideTitle: 'วิธีส่งออกไฟล์ Timeline.json จาก Google Maps',

@@ -9,6 +9,7 @@ import { applyPrivacyToTrips } from '../data/privacy';
 import { recordUsageEvent } from '../data/usageLog';
 import type {
   AspectRatio,
+  AttachedPhoto,
   CameraMode,
   DatePreset,
   DurationChoice,
@@ -41,7 +42,7 @@ import {
   toDateInputValue,
   TRANSLATIONS,
 } from '../i18n/translations';
-import { FILM_THEME_LIST, MODE_COLORS } from '../map/themes';
+import { FILM_THEMES, FILM_THEME_LIST, getTrailColor, MODE_COLORS } from '../map/themes';
 
 function escapeHtml(str: string): string {
   return str
@@ -115,6 +116,7 @@ export class TimelineStudio {
   private showExportGuide = false;
   private parseErrorMsg = '';
   private isParsing = false;
+  private attachedPhotosBySlot = new Map<string, AttachedPhoto[]>();
 
   // Playback & renderer state
   private track: AnimationTrack | null = null;
@@ -236,10 +238,7 @@ export class TimelineStudio {
               this.lang,
             );
             this.stats = computeFilteredStats(this.filteredTrips, this.timeline.visits, this.lang);
-            if (this.track) {
-              this.track.countries = this.stats.countries;
-              this.track.majorStops = this.stats.majorStops;
-            }
+            this.rebuildTrackAndPreview(false);
           }
           this.renderTopAndFooter();
           this.renderControls();
@@ -387,8 +386,73 @@ export class TimelineStudio {
     }
   }
 
+  private clearAllAttachedPhotos(): void {
+    for (const list of this.attachedPhotosBySlot.values()) {
+      for (const p of list) {
+        URL.revokeObjectURL(p.objectUrl);
+      }
+    }
+    this.attachedPhotosBySlot.clear();
+  }
+
+  private async addPhotosToSlot(slotId: string, files: FileList): Promise<void> {
+    const existing = this.attachedPhotosBySlot.get(slotId) ?? [];
+    const added: AttachedPhoto[] = [];
+
+    for (const file of Array.from(files)) {
+      if (!file.type.startsWith('image/')) continue;
+      const objectUrl = URL.createObjectURL(file);
+      try {
+        const img = new Image();
+        img.src = objectUrl;
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error('Failed to load image'));
+        });
+        added.push({
+          id: `${slotId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          slotId,
+          fileName: file.name,
+          objectUrl,
+          image: img,
+        });
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
+
+    if (added.length === 0) return;
+    this.attachedPhotosBySlot.set(slotId, [...existing, ...added]);
+    this.rebuildTrackAndPreview(false);
+    this.renderControls();
+
+    // Jump preview straight onto the newly attached photo moment so the user sees it immediately!
+    const showcase = this.track?.photoShowcases.find((ev) => ev.slotId === slotId);
+    if (showcase) {
+      this.currentSec = showcase.revealStartAnimSec + Math.min(0.6, (showcase.endAnimSec - showcase.revealStartAnimSec) * 0.35);
+      this.drawCurrentPreviewFrame();
+      this.updateTimeReadout();
+    }
+  }
+
+  private removePhotoFromSlot(slotId: string, photoId: string): void {
+    const list = this.attachedPhotosBySlot.get(slotId);
+    if (!list) return;
+    const target = list.find((p) => p.id === photoId);
+    if (target) URL.revokeObjectURL(target.objectUrl);
+    const remaining = list.filter((p) => p.id !== photoId);
+    if (remaining.length === 0) {
+      this.attachedPhotosBySlot.delete(slotId);
+    } else {
+      this.attachedPhotosBySlot.set(slotId, remaining);
+    }
+    this.rebuildTrackAndPreview(false);
+    this.renderControls();
+  }
+
   private loadTimelineData(parsed: ParsedTimeline): void {
     this.pausePlayback();
+    this.clearAllAttachedPhotos();
     this.timeline = parsed;
     this.parseErrorMsg = '';
 
@@ -464,6 +528,8 @@ export class TimelineStudio {
       this.stats,
       this.settings.mapMode,
       homeAnchor,
+      this.lang,
+      this.attachedPhotosBySlot,
     );
     if (resetPosition || this.currentSec > this.track.totalDurationSec) {
       this.currentSec = 0;
@@ -805,10 +871,108 @@ export class TimelineStudio {
       `;
 
     const datesCardHtml = this.timeline ? this.buildDatesCardHtml() : '';
+    const tripPhotosCardHtml = this.buildTripPhotosCardHtml();
     const styleAndSettingsHtml = this.buildStyleAndSettingsHtml();
 
-    col.innerHTML = fileCardHtml + datesCardHtml + styleAndSettingsHtml;
+    col.innerHTML = fileCardHtml + datesCardHtml + tripPhotosCardHtml + styleAndSettingsHtml;
     this.bindControlEvents(col);
+  }
+
+  private buildTripPhotosCardHtml(): string {
+    const tr = TRANSLATIONS[this.lang];
+    if (!this.timeline) {
+      return `
+        <div class="card">
+          <div class="section-header">
+            <h2 class="section-title">📸 ${escapeHtml(tr.tripPhotosTitle)}</h2>
+            <span class="badge-soft">${escapeHtml(tr.tripPhotosOptional)}</span>
+          </div>
+          <p class="helper-text">${escapeHtml(tr.tripPhotosNeedsFile)}</p>
+        </div>
+      `;
+    }
+    const slots = this.track?.photoSlots ?? [];
+    const theme = FILM_THEMES[this.settings.style];
+
+    const slotRows =
+      slots.length > 0
+        ? `
+          <div class="photo-slot-list">
+            ${slots
+              .map((slot) => {
+                const attached = this.attachedPhotosBySlot.get(slot.id) ?? [];
+                const dotColor = getTrailColor(
+                  'flying',
+                  theme,
+                  this.settings.trailColorMode,
+                  slot.tripGroupIndex,
+                  this.settings.colorSeed,
+                );
+                const dateRange =
+                  slot.durationDays <= 1
+                    ? formatMonthDay(slot.startTime, this.lang)
+                    : `${formatMonthDay(slot.startTime, this.lang)} – ${formatMonthDay(slot.endTime, this.lang)}`;
+                const tripName =
+                  this.lang === 'th'
+                    ? `${tr.tripPhotosTripSuffix}${slot.city}`
+                    : `${slot.city} ${tr.tripPhotosTripSuffix}`;
+                const subParts = [dateRange, tr.tripPhotosDayCount(slot.durationDays)];
+                if (attached.length > 0) {
+                  subParts.push(tr.tripPhotosAttachedCount(attached.length));
+                }
+
+                const thumbsHtml =
+                  attached.length > 0
+                    ? `
+                      <div class="photo-thumbs">
+                        ${attached
+                          .map(
+                            (p) => `
+                              <div class="photo-thumb" title="${escapeHtml(p.fileName)}">
+                                <img src="${p.objectUrl}" alt="${escapeHtml(p.fileName)}" />
+                                <button type="button" class="photo-thumb-remove" data-remove-photo-slot="${escapeHtml(slot.id)}" data-remove-photo-id="${escapeHtml(p.id)}" aria-label="Remove">×</button>
+                              </div>
+                            `,
+                          )
+                          .join('')}
+                      </div>
+                    `
+                    : '';
+
+                return `
+                  <div class="photo-slot ${attached.length > 0 ? 'has-photos' : ''}">
+                    <div class="photo-slot-top">
+                      <button type="button" class="photo-slot-info" data-preview-slot="${escapeHtml(slot.id)}">
+                        <span class="photo-slot-title">
+                          <span class="mode-dot" style="background:${dotColor}"></span>
+                          <span>${slot.flag} ${escapeHtml(tripName)}</span>
+                        </span>
+                        <span class="photo-slot-sub">${escapeHtml(subParts.join(' · '))}</span>
+                      </button>
+                      <button type="button" class="btn btn-secondary btn-sm" data-add-photo-slot="${escapeHtml(slot.id)}">
+                        ${escapeHtml(tr.tripPhotosAdd)}
+                      </button>
+                      <input type="file" accept="image/*" multiple class="hidden" data-photo-input-slot="${escapeHtml(slot.id)}" />
+                    </div>
+                    ${thumbsHtml}
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        `
+        : `<p class="helper-text" style="margin-top:8px;">${escapeHtml(tr.tripPhotosEmpty)}</p>`;
+
+    return `
+      <div class="card">
+        <div class="section-header">
+          <h2 class="section-title">📸 ${escapeHtml(tr.tripPhotosTitle)}</h2>
+          <span class="badge-soft">${escapeHtml(tr.tripPhotosOptional)}</span>
+        </div>
+        <p class="helper-text">${escapeHtml(tr.tripPhotosHint)}</p>
+        ${slotRows}
+      </div>
+    `;
   }
 
   private buildDatesCardHtml(): string {
@@ -941,7 +1105,8 @@ export class TimelineStudio {
     }).join('');
 
     const pickSec = this.getEffectiveMotionDurationSec();
-    const totalSec = pickSec + 2.0;
+    const photoSec = this.track?.photoDurationSec ?? 0;
+    const totalSec = pickSec + photoSec + 2.0;
 
     return `
       <div class="card">
@@ -1124,7 +1289,7 @@ export class TimelineStudio {
           </label>
 
           <div class="field full">
-            <p class="helper-text">${escapeHtml(tr.durationNote(pickSec, totalSec))}</p>
+            <p class="helper-text">${escapeHtml(photoSec > 0 ? tr.tripPhotosDurationNote(pickSec, photoSec, totalSec) : tr.durationNote(pickSec, totalSec))}</p>
           </div>
 
           <div class="field full">
@@ -1274,6 +1439,57 @@ export class TimelineStudio {
     };
     startInput?.addEventListener('change', onDateInputChange);
     endInput?.addEventListener('change', onDateInputChange);
+
+    // Trip highlight photo slot uploads, preview jumps, and removals
+    col.querySelectorAll<HTMLButtonElement>('[data-add-photo-slot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slotId = btn.dataset.addPhotoSlot;
+        if (!slotId) return;
+        const input = col.querySelector<HTMLInputElement>(
+          `[data-photo-input-slot="${CSS.escape(slotId)}"]`,
+        );
+        input?.click();
+      });
+    });
+
+    col.querySelectorAll<HTMLInputElement>('[data-photo-input-slot]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const slotId = input.dataset.photoInputSlot;
+        if (slotId && input.files && input.files.length > 0) {
+          void this.addPhotosToSlot(slotId, input.files);
+        }
+        input.value = '';
+      });
+    });
+
+    col.querySelectorAll<HTMLButtonElement>('[data-remove-photo-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slotId = btn.dataset.removePhotoSlot;
+        const photoId = btn.dataset.removePhotoId;
+        if (slotId && photoId) {
+          this.removePhotoFromSlot(slotId, photoId);
+        }
+      });
+    });
+
+    col.querySelectorAll<HTMLButtonElement>('[data-preview-slot]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slotId = btn.dataset.previewSlot;
+        if (!slotId || !this.track) return;
+        this.pausePlayback();
+        const showcase = this.track.photoShowcases.find((ev) => ev.slotId === slotId);
+        if (showcase) {
+          this.currentSec =
+            showcase.revealStartAnimSec +
+            Math.min(0.6, (showcase.endAnimSec - showcase.revealStartAnimSec) * 0.35);
+        } else {
+          const slot = this.track.photoSlots.find((s) => s.id === slotId);
+          if (slot) this.currentSec = slot.triggerMotionSec;
+        }
+        this.drawCurrentPreviewFrame();
+        this.updateTimeReadout();
+      });
+    });
 
     // 2D / 3D map view mode
     col.querySelectorAll<HTMLButtonElement>('[data-map-mode]').forEach((btn) => {

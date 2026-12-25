@@ -1,3 +1,4 @@
+import { lookupNearestCity } from '../data/cities';
 import {
   bearingDeg,
   clamp,
@@ -9,13 +10,16 @@ import {
   zoomForSpanKm,
 } from '../map/geo';
 import type {
+  AttachedPhoto,
   CameraMode,
   FilteredStats,
+  Lang,
   LatLng,
   MajorStop,
   MapMode,
   TimelineTrip,
   TransportMode,
+  TripPhotoSlot,
 } from '../data/types';
 
 export interface AnimatedSegment {
@@ -55,13 +59,34 @@ export interface RegionScene {
   isFlight: boolean;
 }
 
+export interface PhotoShowcaseEvent {
+  slotId: string;
+  triggerMotionSec: number;
+  startAnimSec: number;
+  revealStartAnimSec: number;
+  endAnimSec: number;
+  lat: number;
+  lng: number;
+  city: string;
+  country: string;
+  flag: string;
+  startTime: number;
+  endTime: number;
+  durationDays: number;
+  photos: AttachedPhoto[];
+}
+
 export interface AnimationTrack {
   segments: AnimatedSegment[];
   cameraTrack: CameraKeyframe[];
   regionScenes: RegionScene[];
+  photoSlots: TripPhotoSlot[];
+  photoShowcases: PhotoShowcaseEvent[];
   cameraMode: CameraMode;
   mapMode: MapMode;
   motionDurationSec: number;
+  photoDurationSec: number;
+  playbackDurationSec: number;
   endingDurationSec: number;
   totalDurationSec: number;
   totalDistanceKm: number;
@@ -90,8 +115,11 @@ export interface AnimationTrack {
 
 export interface FrameState {
   sec: number;
+  motionSec: number;
   isEnding: boolean;
   endingProgress: number; // 0..1 during ending card
+  activePhotoShowcase: PhotoShowcaseEvent | null;
+  photoShowcaseProgress: number; // 0..1 while photo overlay is visible
   lat: number;
   lng: number;
   bearing: number;
@@ -161,6 +189,8 @@ export function buildAnimationTrack(
   summaryStats?: FilteredStats,
   mapMode: MapMode = '2d',
   knownHomeAnchor?: LatLng | null,
+  lang: Lang = 'en',
+  attachedPhotosBySlot?: Map<string, AttachedPhoto[]>,
 ): AnimationTrack {
   if (rawTrips.length === 0) {
     const fallbackPt = { lat: 13.7563, lng: 100.5018 };
@@ -168,9 +198,13 @@ export function buildAnimationTrack(
       segments: [],
       cameraTrack: [],
       regionScenes: [],
+      photoSlots: [],
+      photoShowcases: [],
       cameraMode,
       mapMode,
       motionDurationSec,
+      photoDurationSec: 0,
+      playbackDurationSec: motionDurationSec,
       endingDurationSec: ENDING_CARD_SEC,
       totalDurationSec: motionDurationSec + ENDING_CARD_SEC,
       totalDistanceKm: 0,
@@ -516,6 +550,15 @@ export function buildAnimationTrack(
   //    with a single calm glide transition only when entering a new region.
   const regionScenes = buildRegionScenes(segments, viewportCssMinPx, mapMode);
 
+  // 5. Auto-detect suggested highlight trip photo slots & schedule post-landing showcase pauses
+  const photoSlots = detectTripPhotoSlots(segments, homeAnchor, lang);
+  const { photoShowcases, photoDurationSec } = buildPhotoShowcaseSchedule(
+    photoSlots,
+    segments,
+    attachedPhotosBySlot,
+  );
+  const playbackDurationSec = motionDurationSec + photoDurationSec;
+
   const modeBreakdown = Array.from(modeMap.entries())
     .map(([mode, v]) => ({ mode, km: v.km, count: v.count }))
     .sort((a, b) => b.km - a.km);
@@ -526,11 +569,15 @@ export function buildAnimationTrack(
     segments,
     cameraTrack,
     regionScenes,
+    photoSlots,
+    photoShowcases,
     cameraMode,
     mapMode,
     motionDurationSec,
+    photoDurationSec,
+    playbackDurationSec,
     endingDurationSec: ENDING_CARD_SEC,
-    totalDurationSec: motionDurationSec + ENDING_CARD_SEC,
+    totalDurationSec: playbackDurationSec + ENDING_CARD_SEC,
     totalDistanceKm: summaryStats ? Math.max(cumKm, summaryStats.distanceKm) : cumKm,
     tripCount: rawTrips.length,
     flightCount: summaryStats?.flightCount ?? computedFlightCount,
@@ -629,16 +676,19 @@ function samplePositionOnly(
 
 export function sampleFrameState(track: AnimationTrack, sec: number): FrameState {
   const clampedSec = clamp(sec, 0, track.totalDurationSec);
-  const isEnding = clampedSec >= track.motionDurationSec;
+  const isEnding = clampedSec >= track.playbackDurationSec;
   const endingProgress = isEnding
-    ? clamp((clampedSec - track.motionDurationSec) / track.endingDurationSec, 0, 1)
+    ? clamp((clampedSec - track.playbackDurationSec) / track.endingDurationSec, 0, 1)
     : 0;
 
   if (track.segments.length === 0) {
     return {
       sec: clampedSec,
+      motionSec: 0,
       isEnding,
       endingProgress,
+      activePhotoShowcase: null,
+      photoShowcaseProgress: 0,
       lat: track.overviewCenter.lat,
       lng: track.overviewCenter.lng,
       bearing: 0,
@@ -654,7 +704,22 @@ export function sampleFrameState(track: AnimationTrack, sec: number): FrameState
     };
   }
 
-  const motionSec = Math.min(clampedSec, track.motionDurationSec);
+  // Map playback time -> active concurrent photo showcase (map & character keep moving smoothly!)
+  const motionSec = isEnding ? track.motionDurationSec : Math.min(clampedSec, track.motionDurationSec);
+  let activePhotoShowcase: PhotoShowcaseEvent | null = null;
+  let photoShowcaseProgress = 0;
+
+  if (!isEnding && track.photoShowcases.length > 0) {
+    for (const ev of track.photoShowcases) {
+      if (motionSec >= ev.revealStartAnimSec && motionSec <= ev.endAnimSec) {
+        activePhotoShowcase = ev;
+        const revealDur = Math.max(0.05, ev.endAnimSec - ev.revealStartAnimSec);
+        photoShowcaseProgress = clamp((motionSec - ev.revealStartAnimSec) / revealDur, 0, 1);
+        break;
+      }
+    }
+  }
+
   const pos = samplePositionOnly(track.segments, motionSec);
 
   // Interpolate smoothed zoom
@@ -705,8 +770,11 @@ export function sampleFrameState(track: AnimationTrack, sec: number): FrameState
 
   return {
     sec: clampedSec,
+    motionSec,
     isEnding,
     endingProgress,
+    activePhotoShowcase,
+    photoShowcaseProgress,
     lat: pos.lat,
     lng: pos.lng,
     bearing: pos.bearing,
@@ -720,6 +788,227 @@ export function sampleFrameState(track: AnimationTrack, sec: number): FrameState
     cameraZoom: camZoom,
     cameraPitch: camPitch,
   };
+}
+
+function stableDateKey(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Auto-suggests highlight trip photo slots (e.g. "Feb 20 – Mar 1 · Osaka trip", "Mar 4 – Mar 10 · Taipei trip").
+ * Splits multi-city away trips when a subsequent flight lands in a distant destination (> 250 km away),
+ * and skips pure home-return legs so every slot corresponds to a real visited destination!
+ */
+function detectTripPhotoSlots(
+  segments: AnimatedSegment[],
+  homeAnchor: LatLng,
+  lang: Lang,
+): TripPhotoSlot[] {
+  if (segments.length === 0) return [];
+  const HOME_RADIUS_KM = 75;
+
+  interface DestBlock {
+    tripGroupIndex: number;
+    arrivalSeg: AnimatedSegment;
+    lastSeg: AnimatedSegment;
+    anchor: LatLng;
+    startTime: number;
+    endTime: number;
+  }
+
+  const blocks: DestBlock[] = [];
+  let active: DestBlock | null = null;
+
+  const flushActive = () => {
+    if (active) {
+      blocks.push(active);
+      active = null;
+    }
+  };
+
+  for (const seg of segments) {
+    const endPt = seg.points[seg.points.length - 1];
+    const endAtHome = haversineKm(endPt, homeAnchor) <= HOME_RADIUS_KM;
+
+    if (seg.tripGroupIndex === 0) {
+      flushActive();
+      continue;
+    }
+
+    if (!active) {
+      // Only start a destination slot when arriving AWAY from home
+      if (!endAtHome) {
+        active = {
+          tripGroupIndex: seg.tripGroupIndex,
+          arrivalSeg: seg,
+          lastSeg: seg,
+          anchor: { lat: endPt.lat, lng: endPt.lng },
+          startTime: seg.startRealTime,
+          endTime: seg.endRealTime,
+        };
+      }
+      continue;
+    }
+
+    // Returning home closes the current destination block (keep arrival time as trip end)
+    if (endAtHome) {
+      active.endTime = Math.max(active.endTime, seg.startRealTime);
+      flushActive();
+      continue;
+    }
+
+    // If a new away trip group starts, or a flight lands in a distant new destination (> 250 km), start a new slot
+    const distFromAnchor = haversineKm(endPt, active.anchor);
+    if (
+      seg.tripGroupIndex !== active.tripGroupIndex ||
+      (seg.isFlight && distFromAnchor > 250)
+    ) {
+      flushActive();
+      active = {
+        tripGroupIndex: seg.tripGroupIndex,
+        arrivalSeg: seg,
+        lastSeg: seg,
+        anchor: { lat: endPt.lat, lng: endPt.lng },
+        startTime: seg.startRealTime,
+        endTime: seg.endRealTime,
+      };
+      continue;
+    }
+
+    // Still exploring the same destination (local trains, buses, cars, walks)
+    active.lastSeg = seg;
+    active.endTime = Math.max(active.endTime, seg.endRealTime);
+  }
+  flushActive();
+
+  // Fallback if the user selected a purely local date range with no away trips: suggest the main highlight stop
+  if (blocks.length === 0 && segments.length > 0) {
+    const longest = [...segments].sort((a, b) => b.distanceKm - a.distanceKm)[0];
+    if (longest && longest.distanceKm >= 5) {
+      const endPt = longest.points[longest.points.length - 1];
+      blocks.push({
+        tripGroupIndex: longest.tripGroupIndex,
+        arrivalSeg: longest,
+        lastSeg: segments[segments.length - 1],
+        anchor: { lat: endPt.lat, lng: endPt.lng },
+        startTime: segments[0].startRealTime,
+        endTime: segments[segments.length - 1].endRealTime,
+      });
+    }
+  }
+
+  const usedIds = new Set<string>();
+  const slots: TripPhotoSlot[] = [];
+
+  for (const b of blocks) {
+    const cityInfo = lookupNearestCity(b.anchor.lat, b.anchor.lng, lang, 160);
+    const cityEnInfo = lookupNearestCity(b.anchor.lat, b.anchor.lng, 'en', 160);
+    const city = cityInfo?.city ?? (lang === 'th' ? 'ทริปไฮไลต์' : 'Destination');
+    const country = cityInfo?.country ?? '';
+    const flag = cityInfo?.flag ?? '📍';
+    const durationDays = Math.max(1, Math.round((b.endTime - b.startTime) / 86_400_000) + 1);
+
+    // Trigger moment right after landing + a brief settle delay scaled by trip length
+    const arrivalEnd = b.arrivalSeg.endAnimSec;
+    const stayEnd = b.lastSeg.endAnimSec;
+    const stayMotionDur = Math.max(0, stayEnd - arrivalEnd);
+    const waitFrac = clamp(0.22 + Math.min(durationDays, 10) * 0.03, 0.22, 0.5);
+    const postLandingMove =
+      stayMotionDur > 0.15 ? clamp(stayMotionDur * waitFrac, Math.min(0.35, stayMotionDur), 1.6) : 0;
+    const triggerMotionSec = arrivalEnd + postLandingMove;
+
+    // Language-independent stable slot ID so attached photos persist across EN <-> TH switches
+    const citySlug = (cityEnInfo?.city ?? `${Math.round(b.anchor.lat * 10)}_${Math.round(b.anchor.lng * 10)}`)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
+    let id = `slot-${citySlug}-${stableDateKey(b.startTime)}`;
+    let suffix = 2;
+    while (usedIds.has(id)) {
+      id = `slot-${citySlug}-${stableDateKey(b.startTime)}-${suffix++}`;
+    }
+    usedIds.add(id);
+
+    slots.push({
+      id,
+      tripGroupIndex: b.tripGroupIndex,
+      city,
+      country,
+      flag,
+      startTime: b.startTime,
+      endTime: b.endTime,
+      durationDays,
+      anchorLat: b.anchor.lat,
+      anchorLng: b.anchor.lng,
+      triggerMotionSec,
+    });
+  }
+
+  return slots;
+}
+
+function buildPhotoShowcaseSchedule(
+  slots: TripPhotoSlot[],
+  segments: AnimatedSegment[],
+  attachedPhotosBySlot?: Map<string, AttachedPhoto[]>,
+): { photoShowcases: PhotoShowcaseEvent[]; photoDurationSec: number } {
+  if (!attachedPhotosBySlot || attachedPhotosBySlot.size === 0 || slots.length === 0) {
+    return { photoShowcases: [], photoDurationSec: 0 };
+  }
+
+  const totalMotionSec =
+    segments.length > 0 ? segments[segments.length - 1].endAnimSec : 0;
+
+  const activeSlots = slots
+    .map((slot) => ({ slot, photos: attachedPhotosBySlot.get(slot.id) ?? [] }))
+    .filter((entry) => entry.photos.length > 0)
+    .sort((a, b) => a.slot.triggerMotionSec - b.slot.triggerMotionSec);
+
+  if (activeSlots.length === 0) {
+    return { photoShowcases: [], photoDurationSec: 0 };
+  }
+
+  // Schedule floating photo cards CONCURRENTLY while the character keeps moving on the map!
+  // Zero freezing: plane lands -> character moves for a brief settle beat (scaled to trip length)
+  // -> floating photo pops smoothly above the moving character -> tucks away before next trip/ending.
+  const showcases: PhotoShowcaseEvent[] = [];
+
+  for (let i = 0; i < activeSlots.length; i++) {
+    const { slot, photos } = activeSlots[i];
+    const nextStart =
+      i + 1 < activeSlots.length
+        ? activeSlots[i + 1].slot.triggerMotionSec - 0.25
+        : totalMotionSec - 0.15;
+
+    const perPhotoSec =
+      photos.length === 1
+        ? clamp(2.4 + Math.log2(slot.durationDays) * 0.45, 2.4, 4.0)
+        : clamp(1.9 + Math.log2(slot.durationDays) * 0.22, 1.9, 2.6);
+    const desiredDur = perPhotoSec * photos.length;
+
+    const revealStart = clamp(slot.triggerMotionSec, 0.2, Math.max(0.2, totalMotionSec - 1.2));
+    const maxEnd = Math.max(revealStart + 1.0, Math.min(totalMotionSec - 0.1, nextStart));
+    const revealEnd = Math.min(maxEnd, revealStart + desiredDur);
+
+    showcases.push({
+      slotId: slot.id,
+      triggerMotionSec: slot.triggerMotionSec,
+      startAnimSec: revealStart,
+      revealStartAnimSec: revealStart,
+      endAnimSec: revealEnd,
+      lat: slot.anchorLat,
+      lng: slot.anchorLng,
+      city: slot.city,
+      country: slot.country,
+      flag: slot.flag,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      durationDays: slot.durationDays,
+      photos,
+    });
+  }
+
+  return { photoShowcases: showcases, photoDurationSec: 0 };
 }
 
 function buildRegionScenes(
