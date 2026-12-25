@@ -370,16 +370,39 @@ export class TimelineStudio {
       : this.settings.durationChoice;
   }
 
+  private async readFileAsText(file: File): Promise<string> {
+    if (typeof file.text === 'function') {
+      try {
+        return await file.text();
+      } catch {
+        // Fall through to FileReader for older iOS WebView / in-app browsers
+      }
+    }
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          resolve(reader.result);
+        } else {
+          reject(new Error('Could not read file as text'));
+        }
+      };
+      reader.onerror = () => reject(reader.error ?? new Error('FileReader failed'));
+      reader.readAsText(file);
+    });
+  }
+
   private async handleFileSelected(file: File): Promise<void> {
     this.isParsing = true;
     this.parseErrorMsg = '';
     this.renderControls();
 
     try {
-      const text = await file.text();
+      const text = await this.readFileAsText(file);
       const parsed = parseGoogleTimelineJson(text, file.name);
       this.loadTimelineData(parsed);
-    } catch {
+    } catch (err) {
+      console.error('[TimelineVisualizer] Failed to load timeline JSON:', err);
       this.parseErrorMsg = TRANSLATIONS[this.lang].parseError;
     } finally {
       this.isParsing = false;
@@ -1189,6 +1212,7 @@ export class TimelineStudio {
     const fileInput = col.querySelector<HTMLInputElement>('#json-file-input');
     fileInput?.addEventListener('change', () => {
       const f = fileInput.files?.[0];
+      fileInput.value = '';
       if (f) void this.handleFileSelected(f);
     });
 

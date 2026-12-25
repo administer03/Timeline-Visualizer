@@ -284,12 +284,12 @@ const en: Translations = {
     'Tap Export Timeline data.',
     'Tap Continue, pick a folder (e.g. Downloads), and tap Save to create Timeline.json.',
   ],
-  exportGuideIosTitle: 'iPhone / iPad (location-history.json)',
+  exportGuideIosTitle: 'iPhone / iPad (Timeline.json or location-history.json)',
   exportGuideIosSteps: [
     'Open the Google Maps app and tap your Profile picture in the top-right corner.',
     'Tap Settings → Location & Privacy (or Personal content).',
     'Scroll down and tap Export Timeline data.',
-    'Tap Save to Files to export location-history.json (also supported here).',
+    'Tap Save to Files to export Timeline.json or location-history.json (both supported here).',
   ],
   exportGuideLegacyTitle: 'Older Google Takeout (Records.json)',
   exportGuideLegacyNote:
@@ -441,12 +441,12 @@ const th: Translations = {
     'แตะ ส่งออกข้อมูลไทม์ไลน์ (Export Timeline data)',
     'แตะ ดำเนินการต่อ เลือกโฟลเดอร์ (เช่น Downloads) แล้วกด บันทึก เพื่อสร้างไฟล์ Timeline.json',
   ],
-  exportGuideIosTitle: 'iPhone / iPad (ไฟล์ location-history.json)',
+  exportGuideIosTitle: 'iPhone / iPad (ไฟล์ Timeline.json หรือ location-history.json)',
   exportGuideIosSteps: [
     'เปิดแอป Google Maps แล้วแตะรูปโปรไฟล์มุมขวาบน',
     'ไปที่ การตั้งค่า (Settings) → ตำแหน่งและความเป็นส่วนตัว (Location & Privacy หรือ Personal content)',
     'เลื่อนลงแล้วแตะ ส่งออกข้อมูลไทม์ไลน์ (Export Timeline data)',
-    'เลือก บันทึกไปยังแอปไฟล์ (Save to Files) จะได้ไฟล์ location-history.json (ใช้งานได้ทันทีเช่นกัน)',
+    'เลือก บันทึกไปยังแอปไฟล์ (Save to Files) จะได้ไฟล์ Timeline.json หรือ location-history.json (รองรับทั้งคู่)',
   ],
   exportGuideLegacyTitle: 'ไฟล์รุ่นเก่าจาก Google Takeout (Records.json)',
   exportGuideLegacyNote:
