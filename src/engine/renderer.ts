@@ -23,7 +23,12 @@ import type {
   MapMode,
   VideoSettings,
 } from '../data/types';
-import { sampleFrameState, type AnimationTrack, type FrameState } from './timelineBuilder';
+import {
+  sampleFrameState,
+  type AnimationTrack,
+  type FrameState,
+  type PhotoShowcaseEvent,
+} from './timelineBuilder';
 
 export function getExportDimensions(
   aspectRatio: AspectRatio,
@@ -425,9 +430,24 @@ export class TimelineVideoRenderer {
         drawEndpointDot(ctx, sxPt, syPt, '#0f172a', scale, dotAlpha);
         drawEndpointDot(ctx, exPt, eyPt, theme.accentColor, scale, dotAlpha);
       }
+
+      // 5b. Fixed, rock-solid photo card docked neatly in the lower screen above the HUD —
+      //     stays completely still so the photo is easy to see while the map & character keep moving above!
+      if (!state.isEnding && state.activePhotoShowcase) {
+        drawFixedBottomPhotoCard(
+          ctx,
+          w,
+          h,
+          scale,
+          state.activePhotoShowcase,
+          state.photoShowcaseProgress,
+          settings,
+          lang,
+        );
+      }
     }
 
-    // 6. Live playback HUD (clean, understated floating typography — fades out for ending)
+    // 6. Live playback HUD (stays crisp & unobstructed while photo floats cleanly above the pin)
     const hudAlpha = state.isEnding ? Math.max(0, 1 - state.endingProgress * 4.2) : 1;
     if (hudAlpha > 0.01) {
       ctx.save();
@@ -817,7 +837,10 @@ function drawVideoHud(
   const barY = h - 12 * scale;
   const barH = 3 * scale;
   const barW = w - pad * 2;
-  const progress = Math.max(0, Math.min(1, state.sec / Math.max(0.1, track.motionDurationSec)));
+  const progress = Math.max(
+    0,
+    Math.min(1, state.sec / Math.max(0.1, track.playbackDurationSec)),
+  );
   ctx.fillStyle = onDark ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.14)';
   fillRoundedRect(ctx, pad, barY, barW, barH, barH / 2);
   ctx.fillStyle = modeColor;
@@ -861,6 +884,157 @@ function drawEndpointDot(
  * - Unobstructed 2D map or glowing 3D Earth globe with floating flag + city pills in the center
  * - Balanced 4-column typographic stat strip (PLACES · FLIGHTS/TRIPS · COUNTRIES · KM) at the bottom
  */
+/**
+ * Draws a rock-solid stationary Polaroid memory card docked cleanly in the lower screen
+ * (centered just above the bottom HUD) so the image is crisp and easy to view while the
+ * character and route keep moving unobstructed across the map above.
+ */
+function drawFixedBottomPhotoCard(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  scale: number,
+  showcase: PhotoShowcaseEvent,
+  progress: number,
+  settings: VideoSettings,
+  lang: Lang,
+): void {
+  const photos = showcase.photos;
+  if (photos.length === 0) return;
+
+  const fontStack =
+    '"Inter", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+  // Smooth fade + gentle slide-up on entry (0..0.14), completely STILL in the middle, soft fade-out (0.86..1.0)
+  const enterT = Math.min(1, progress / 0.14);
+  const exitT = progress > 0.86 ? Math.max(0, (1 - progress) / 0.14) : 1;
+  const enterEase = 1 - Math.pow(1 - enterT, 3);
+  const exitEase = 1 - Math.pow(1 - exitT, 2);
+  const alpha = Math.min(enterEase, exitEase);
+  if (alpha <= 0.01) return;
+
+  // Active photo + subtle crossfade when multiple photos are attached to the trip
+  const count = photos.length;
+  const scaledPos = progress * count;
+  const photoIdx = Math.min(count - 1, Math.floor(scaledPos));
+  const localT = Math.max(0, Math.min(1, scaledPos - photoIdx));
+  const nextIdx = Math.min(count - 1, photoIdx + 1);
+  const crossfade =
+    count > 1 && photoIdx < count - 1 && localT > 0.8 ? (localT - 0.8) / 0.2 : 0;
+
+  const img = photos[photoIdx].image;
+  const natW = Math.max(1, img.naturalWidth || img.width || 1);
+  const natH = Math.max(1, img.naturalHeight || img.height || 1);
+  const targetAspect = Math.max(0.75, Math.min(1.65, natW / natH));
+
+  const isPortrait = h > w * 1.15;
+  const isWide = w > h * 1.15;
+
+  // Comfortable, easy-to-see sizing docked in the lower screen without blocking the main map above
+  const maxPhotoW = isPortrait ? w * 0.56 : isWide ? w * 0.28 : w * 0.44;
+  const maxPhotoH = isPortrait ? h * 0.24 : isWide ? h * 0.34 : h * 0.3;
+
+  let photoW = maxPhotoW;
+  let photoH = photoW / targetAspect;
+  if (photoH > maxPhotoH) {
+    photoH = maxPhotoH;
+    photoW = photoH * targetAspect;
+  }
+
+  const sideMat = Math.round(8 * scale);
+  const bottomMat = Math.round(32 * scale);
+  const cardW = photoW + sideMat * 2;
+  const cardH = photoH + sideMat + bottomMat;
+  const cardR = 16 * scale;
+  const innerR = 10 * scale;
+
+  // Fixed centered position right above the bottom city/km HUD bar
+  const slideY = (1 - enterEase) * 18 * scale + (1 - exitEase) * 10 * scale;
+  const cardX = (w - cardW) / 2;
+  const cardY = h - 106 * scale - cardH + slideY;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  // 1. Clean white Polaroid mat with soft deep drop shadow
+  ctx.save();
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.42)';
+  ctx.shadowBlur = 28 * scale;
+  ctx.shadowOffsetY = 10 * scale;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.97)';
+  fillRoundedRect(ctx, cardX, cardY, cardW, cardH, cardR);
+  ctx.restore();
+
+  // 2. Crisp cover-cropped photo inside rounded clip (still and sharp!)
+  const innerX = cardX + sideMat;
+  const innerY = cardY + sideMat;
+  ctx.save();
+  const rad = Math.min(innerR, photoW / 2, photoH / 2);
+  ctx.beginPath();
+  ctx.moveTo(innerX + rad, innerY);
+  ctx.lineTo(innerX + photoW - rad, innerY);
+  ctx.quadraticCurveTo(innerX + photoW, innerY, innerX + photoW, innerY + rad);
+  ctx.lineTo(innerX + photoW, innerY + photoH - rad);
+  ctx.quadraticCurveTo(innerX + photoW, innerY + photoH, innerX + photoW - rad, innerY + photoH);
+  ctx.lineTo(innerX + rad, innerY + photoH);
+  ctx.quadraticCurveTo(innerX, innerY + photoH, innerX, innerY + photoH - rad);
+  ctx.lineTo(innerX, innerY + rad);
+  ctx.quadraticCurveTo(innerX, innerY, innerX + rad, innerY);
+  ctx.closePath();
+  ctx.clip();
+
+  const drawCover = (imageEl: HTMLImageElement, imgAlpha: number) => {
+    const iw = Math.max(1, imageEl.naturalWidth || imageEl.width || 1);
+    const ih = Math.max(1, imageEl.naturalHeight || imageEl.height || 1);
+    const coverScale = Math.max(photoW / iw, photoH / ih);
+    const dw = iw * coverScale;
+    const dh = ih * coverScale;
+    const dx = innerX + (photoW - dw) / 2;
+    const dy = innerY + (photoH - dh) / 2;
+    ctx.save();
+    ctx.globalAlpha = alpha * imgAlpha;
+    ctx.drawImage(imageEl, dx, dy, dw, dh);
+    ctx.restore();
+  };
+
+  drawCover(img, 1);
+  if (crossfade > 0 && nextIdx !== photoIdx) {
+    drawCover(photos[nextIdx].image, crossfade);
+  }
+  ctx.restore();
+
+  // 3. Clean caption on the bottom mat (Flag + City + optional date + multi-photo dots)
+  const capY = innerY + photoH + bottomMat / 2;
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${Math.round(13.5 * scale)}px ${fontStack}`;
+  ctx.fillStyle = '#0f172a';
+
+  const dateTag = !settings.hideDates
+    ? showcase.durationDays <= 1
+      ? ` · ${formatMonthDay(showcase.startTime, lang)}`
+      : ` · ${formatMonthDay(showcase.startTime, lang)} – ${formatMonthDay(showcase.endTime, lang)}`
+    : '';
+  const captionText = `${showcase.flag} ${showcase.city}${dateTag}`;
+
+  if (count > 1) {
+    ctx.textAlign = 'left';
+    ctx.fillText(captionText, innerX + 4 * scale, capY, photoW - count * 10 * scale - 10 * scale);
+    const dotGap = 9 * scale;
+    const rightStart = innerX + photoW - 5 * scale - (count - 1) * dotGap;
+    for (let i = 0; i < count; i++) {
+      ctx.beginPath();
+      ctx.arc(rightStart + i * dotGap, capY, (i === photoIdx ? 3.2 : 2.2) * scale, 0, Math.PI * 2);
+      ctx.fillStyle = i === photoIdx ? '#0f172a' : 'rgba(15, 23, 42, 0.25)';
+      ctx.fill();
+    }
+  } else {
+    ctx.textAlign = 'center';
+    ctx.fillText(captionText, cardX + cardW / 2, capY, photoW - 6 * scale);
+  }
+
+  ctx.restore();
+}
+
 function drawEditorialEndingSummary(
   ctx: CanvasRenderingContext2D,
   w: number,
